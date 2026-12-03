@@ -81,6 +81,17 @@ def test_relays_the_stream_both_ways_with_our_session_cookie(fake_frigate):
     assert fake_frigate.paths == ["/live/mse/api/ws?src=cam_out"]
 
 
+def test_logs_how_long_a_stream_ran_and_who_ended_it(fake_frigate, caplog):
+    caplog.set_level("INFO", logger="app.live")
+    with live_client(fake_frigate).websocket_connect("/api/live/outside/ws") as ws:
+        ws.send_text("{}")
+        ws.receive_text()
+        ws.receive_bytes()
+    messages = " | ".join(r.getMessage() for r in caplog.records)
+    assert "live outside: stream open (direct)" in messages
+    assert "stream closed after" in messages and "KB sent" in messages
+
+
 def test_stream_override_is_used_instead_of_the_camera_name(fake_frigate):
     client = live_client(fake_frigate, stream_inside="cam_in_sub")
     with client.websocket_connect("/api/live/inside/ws") as ws:

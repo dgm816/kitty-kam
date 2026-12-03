@@ -9,6 +9,7 @@ never by arbitrary name.
 import asyncio
 import contextlib
 import logging
+import time
 from urllib.parse import quote
 
 import websockets
@@ -87,9 +88,16 @@ async def live(ws: WebSocket, role: str) -> None:
         await ws.close()
         return
 
+    sent = 0  # bytes relayed to the browser
+    started = time.monotonic()
+    via = "proxy" if "x-forwarded-for" in ws.headers else "direct"
+    log.info("live %s: stream open (%s)", role, via)
+
     async def to_browser() -> None:
+        nonlocal sent
         async for message in upstream:
             if isinstance(message, bytes):
+                sent += len(message)
                 await ws.send_bytes(message)
             else:
                 await ws.send_text(message)
@@ -104,9 +112,22 @@ async def live(ws: WebSocket, role: str) -> None:
             elif message.get("bytes") is not None:
                 await upstream.send(message["bytes"])
 
-    tasks = [asyncio.create_task(to_browser()), asyncio.create_task(to_frigate())]
+    tasks = {
+        asyncio.create_task(to_browser()): "Frigate ended the stream",
+        asyncio.create_task(to_frigate()): "browser disconnected",
+    }
     try:
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        first = next(iter(done))
+        error = None if first.cancelled() else first.exception()
+        reason = f"{tasks[first]}{f' ({type(error).__name__}: {error})' if error else ''}"
+        log.info(
+            "live %s: stream closed after %.0fs, %d KB sent: %s",
+            role,
+            time.monotonic() - started,
+            sent // 1024,
+            reason,
+        )
     finally:
         for task in tasks:
             task.cancel()
