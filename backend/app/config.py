@@ -14,6 +14,8 @@ class Settings:
     mqtt_host: str
     mqtt_port: int
     data_dir: str
+    # Built frontend to serve; skipped if the directory does not exist.
+    static_dir: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -23,4 +25,5 @@ class Settings:
             mqtt_host=os.environ.get("MQTT_HOST", "mqtt"),
             mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
+            static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
         )
