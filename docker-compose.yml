@@ -1,15 +1,20 @@
 services:
   kitty-kam:
-    build: .
-    image: kitty-kam:latest
+    build:
+      context: .
+      args:
+        KITTY_VERSION: ${KITTY_VERSION:-dev}
+    # Tagged per build so a bad deploy can be rolled back.
+    image: kitty-kam:${KITTY_VERSION:-dev}
     container_name: kitty-kam
     restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
-      KITTY_MOCK: "1"            # set to 0 once Frigate/MQTT are wired up
+      KITTY_MOCK: ${KITTY_MOCK:-1}   # set to 0 once Frigate/MQTT are wired up
       FRIGATE_URL: "http://frigate:5000"
       MQTT_HOST: "mqtt"
       MQTT_PORT: "1883"
     volumes:
-      - ./data:/data
+      # Host path; for remote deploys this must be a path on the Docker host.
+      - ${KITTY_DATA_HOST:-./data}:/data

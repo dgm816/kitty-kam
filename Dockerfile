@@ -21,7 +21,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/app ./app
 COPY --from=frontend /build/dist ./static
 
-ENV KITTY_STATIC_DIR=/app/static \
+ARG KITTY_VERSION=dev
+ENV KITTY_VERSION=$KITTY_VERSION \
+    KITTY_STATIC_DIR=/app/static \
     KITTY_DATA_DIR=/data \
     PATH="/app/.venv/bin:$PATH"
 
