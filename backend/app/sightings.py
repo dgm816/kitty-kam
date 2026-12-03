@@ -56,4 +56,5 @@ def normalize_event(event: dict, settings: Settings) -> Sighting | None:
         at=_to_dt(last),
         active=ended is None,
         event_id=event.get("id"),
+        started=_to_dt(event["start_time"]) if event.get("start_time") else None,
     )

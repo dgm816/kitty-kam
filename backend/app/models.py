@@ -30,6 +30,8 @@ class Sighting:
     at: datetime
     active: bool = False
     event_id: str | None = None
+    # When Frigate first saw it (`at` is the last time). Arrivals are timed by this.
+    started: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -39,3 +41,12 @@ class Presence:
     confidence: float  # 0..1, best guess
     last_seen: datetime | None
     last_seen_where: Where | None
+
+
+@dataclass(frozen=True)
+class JournalEntry:
+    id: int
+    at: datetime
+    kind: str  # "arrived" / "left" (auto) or a manual kind like "fed"
+    cat: str | None  # None means "the cats" / unspecified
+    source: str  # "auto" or "manual"
