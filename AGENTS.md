@@ -24,6 +24,11 @@ Backend (run from `backend/`, uses [uv](https://docs.astral.sh/uv/)):
 - `KITTY_MOCK=1 uv run uvicorn app.main:app --reload` run in mock mode
 - `uv run pytest` run tests
 
+Docker (run from the repo root):
+
+- `docker compose up --build` build and run on :8000 (mock mode by default)
+- The image runs as UID 99:100 (Unraid `nobody:users`); `/data` is the persistent volume
+
 Frontend (run from `frontend/`):
 
 - `npm install` install dependencies
