@@ -34,6 +34,11 @@ class Settings:
     # at a lighter H.264 sub-stream if the main stream is too heavy for the kiosk.
     stream_outside: str
     stream_inside: str
+    # Login. Auth is off when no password is set. LAN clients (no proxy headers) skip it.
+    auth_user: str
+    auth_password: str
+    lan_nets: tuple[str, ...]
+    secret: str  # signs session cookies; generated and stored in the data dir if empty
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
@@ -59,6 +64,12 @@ class Settings:
             cam_inside=os.environ.get("KITTY_CAM_INSIDE", ""),
             stream_outside=os.environ.get("KITTY_STREAM_OUTSIDE", ""),
             stream_inside=os.environ.get("KITTY_STREAM_INSIDE", ""),
+            auth_user=os.environ.get("KITTY_USER", "kitty"),
+            auth_password=os.environ.get("KITTY_PASSWORD", ""),
+            lan_nets=_csv(
+                "KITTY_LAN_NETS", "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+            ),
+            secret=os.environ.get("KITTY_SECRET", ""),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
             version=os.environ.get("KITTY_VERSION", "dev"),

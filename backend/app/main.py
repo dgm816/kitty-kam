@@ -7,6 +7,8 @@ from fastapi import FastAPI, Query
 from fastapi.staticfiles import StaticFiles
 
 from . import mock
+from .auth import Auth, AuthMiddleware
+from .auth import router as auth_router
 from .cameras import check_cameras, warn_about_problems
 from .config import Settings
 from .frigate import FrigateClient
@@ -70,6 +72,9 @@ def create_app(
     app.state.settings = settings
     app.state.tracker = tracker
     app.state.frigate = frigate
+    auth = Auth(settings)
+    app.add_middleware(AuthMiddleware, auth=auth)
+    app.include_router(auth_router(auth))
     app.include_router(live_router)
 
     @app.get("/api/health")
