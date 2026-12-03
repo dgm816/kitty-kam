@@ -7,8 +7,14 @@
 
   let current: ViewId = $state('home');
   let mock = $state(false);
+  let version = $state('');
 
-  getHealth().then((h) => (mock = h.mock)).catch(() => {});
+  getHealth()
+    .then((h) => {
+      mock = h.mock;
+      version = h.version;
+    })
+    .catch(() => {});
   watchForNewVersion();
 </script>
 
@@ -20,6 +26,7 @@
         <span class="text">{v.label}</span>
       </button>
     {/each}
+    {#if version}<div class="version">v{version}</div>{/if}
   </nav>
 
   <main>
@@ -54,6 +61,7 @@
     background: transparent; color: var(--muted); cursor: pointer;
   }
   nav button.active { background: var(--surface-2); color: var(--accent); }
+  .version { text-align: center; font-size: 0.65rem; color: var(--muted); opacity: 0.6; }
   .icon { font-size: 2rem; line-height: 1; }
   .text { font-size: 0.8rem; font-weight: 600; text-align: center; }
   main { position: relative; padding: 16px; min-width: 0; min-height: 0; }
