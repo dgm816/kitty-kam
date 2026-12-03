@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from . import mock
 from .config import Settings
 from .frigate import FrigateClient
+from .live import router as live_router
 from .mqtt import MqttListener
 from .store import Store
 from .tracker import Tracker
@@ -26,25 +27,29 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
-def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    store: Store | None = None,
+    frigate: FrigateClient | None = None,
+) -> FastAPI:
     _setup_logging()
     settings = settings or Settings.from_env()
     if store is None:
         Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
         store = Store(str(Path(settings.data_dir) / "kitty.db"))
     tracker = Tracker(settings, store)
+    if frigate is None and not settings.mock:
+        frigate = FrigateClient(settings)
     mqtt_listener: MqttListener | None = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         nonlocal mqtt_listener
-        frigate: FrigateClient | None = None
         if settings.mock:
             if store.count() == 0:
                 mock.seed(store, settings.cats, datetime.now(UTC))
             log.info("mock mode: seeded %d sightings", store.count())
         else:
-            frigate = FrigateClient(settings)
             mqtt_listener = MqttListener(settings, tracker.ingest)
             mqtt_listener.start()
             try:
@@ -62,6 +67,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     app = FastAPI(title="Kitty Kam", lifespan=lifespan)
     app.state.settings = settings
     app.state.tracker = tracker
+    app.state.frigate = frigate
+    app.include_router(live_router)
 
     @app.get("/api/health")
     def health() -> dict:
