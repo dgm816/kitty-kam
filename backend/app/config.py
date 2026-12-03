@@ -20,6 +20,9 @@ class Settings:
     frigate_verify_tls: bool
     mqtt_host: str
     mqtt_port: int
+    mqtt_user: str
+    mqtt_password: str
+    mqtt_topic_prefix: str
     # Names of the cats, as Frigate reports them in sub_label.
     cats: tuple[str, ...]
     # Frigate object labels that count as a cat (add "dog" to test with dogs).
@@ -43,6 +46,9 @@ class Settings:
             frigate_verify_tls=_flag("FRIGATE_VERIFY_TLS", False),
             mqtt_host=os.environ.get("MQTT_HOST", "mqtt"),
             mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
+            mqtt_user=os.environ.get("MQTT_USER", ""),
+            mqtt_password=os.environ.get("MQTT_PASSWORD", ""),
+            mqtt_topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "frigate"),
             cats=_csv("KITTY_CATS", "Pete,Pedro"),
             labels=_csv("KITTY_LABELS", "cat"),
             cam_outside=os.environ.get("KITTY_CAM_OUTSIDE", ""),
