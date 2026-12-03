@@ -1,0 +1,40 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repo. Humans: see `README.md` and `docs/PLAN.md`.
+
+## Project
+
+Kitty Kam is a cat cam app for two cats (Pete and Pedro). It shows live Frigate video and keeps a journal, presence and stats. It is a single Docker image: a Python backend that also serves a Svelte web UI. The UI runs on a Raspberry Pi 5 with a 10" touch screen (Chrome kiosk) and on phones over HTTPS behind Nginx Proxy Manager.
+
+Read `docs/PLAN.md` first. It holds the decisions already made. Do not re-litigate them; propose changes explicitly.
+
+## Layout
+
+- `backend/`   FastAPI app, Frigate/MQTT integration, SQLite (Python 3.12+)
+- `frontend/`  Svelte + Vite + TypeScript PWA
+- `docs/`      planning notes
+
+Keep this section current as code lands. Add exact build, run and test commands here once they exist.
+
+## Conventions
+
+- **Touch-first UI.** Big targets (at least 48px), no text entry for kiosk flows, no hover-only interactions. Every screen must work at 1280x800 (kiosk) and at phone width.
+- **Mock mode.** The app must run without Frigate or MQTT (`KITTY_MOCK=1`) using fake events and a sample clip. New features that consume Frigate data need a mock path.
+- **Config via environment variables.** No secrets in the repo. Document each variable in the README or `.env.example`.
+- **Frigate is the source of truth for detections.** Do not add a separate ML pipeline unless asked.
+- **Presence is a best guess.** Model it as inside/outside/unknown per cat with last-seen time and confidence, fused from both cameras.
+- Keep dependencies small. Prefer the standard library and existing deps over adding new ones. The kiosk is a Pi 5, so mind the frontend bundle size and render cost.
+- Match the existing code style. Add tests for backend logic (presence fusion, event parsing, stats).
+
+## Git
+
+- Small, focused commits, one topic each, so review and rollback are easy.
+- Commit messages are plain and written as the repo owner would: a short imperative subject (about 50 chars), an optional body explaining why.
+- **Do not add attribution trailers or tags** (no `Co-Authored-By`, "Generated with", etc.) to commits or PR descriptions. This file is the record of AI assistance.
+- Commit only when asked. Never force-push or rewrite history without being asked.
+
+## Working agreements
+
+- Ask before making architectural changes or adding major dependencies.
+- Don't touch the owner's Frigate, Unraid or NPM configuration. Describe needed changes instead.
+- Verify changes by running them (tests, or mock mode with the UI) before calling work done.
