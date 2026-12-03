@@ -1,3 +1,5 @@
+import ssl
+
 import httpx
 
 from .config import Settings
@@ -56,5 +58,23 @@ class FrigateClient:
             params["after"] = after
         return (await self.get("/api/events", **params)).json()
 
-    async def latest_jpg(self, camera: str) -> bytes:
-        return (await self.get(f"/api/{camera}/latest.jpg")).content
+    async def latest_jpg(self, camera: str, height: int | None = None) -> bytes:
+        params = {"h": height} if height else {}
+        return (await self.get(f"/api/{camera}/latest.jpg", **params)).content
+
+    async def ws_target(
+        self, path: str, relogin: bool = False
+    ) -> tuple[str, dict, ssl.SSLContext | None]:
+        """URL, headers and TLS context for a WebSocket to Frigate, using our session."""
+        if relogin or not self._logged_in:
+            await self._login()
+        base = self._settings.frigate_url
+        url = base.replace("https://", "wss://", 1).replace("http://", "ws://", 1) + path
+        headers = {"Cookie": "; ".join(f"{k}={v}" for k, v in self._http.cookies.items())}
+        context = None
+        if url.startswith("wss://"):
+            context = ssl.create_default_context()
+            if not self._settings.frigate_verify_tls:
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+        return url, headers, context

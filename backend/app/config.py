@@ -30,6 +30,10 @@ class Settings:
     # Frigate camera name for each side of the cat house.
     cam_outside: str
     cam_inside: str
+    # go2rtc stream to play for each camera; defaults to the camera name. Point these
+    # at a lighter H.264 sub-stream if the main stream is too heavy for the kiosk.
+    stream_outside: str
+    stream_inside: str
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
@@ -53,7 +57,16 @@ class Settings:
             labels=_csv("KITTY_LABELS", "cat"),
             cam_outside=os.environ.get("KITTY_CAM_OUTSIDE", ""),
             cam_inside=os.environ.get("KITTY_CAM_INSIDE", ""),
+            stream_outside=os.environ.get("KITTY_STREAM_OUTSIDE", ""),
+            stream_inside=os.environ.get("KITTY_STREAM_INSIDE", ""),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
             version=os.environ.get("KITTY_VERSION", "dev"),
         )
+
+    def camera_for(self, role: str) -> str | None:
+        return {"outside": self.cam_outside, "inside": self.cam_inside}.get(role) or None
+
+    def stream_for(self, role: str) -> str | None:
+        override = {"outside": self.stream_outside, "inside": self.stream_inside}.get(role)
+        return override or self.camera_for(role)

@@ -21,6 +21,8 @@ def make_client(mock: bool = False, static_dir: str = "/nonexistent") -> TestCli
         labels=("cat",),
         cam_outside="cam_out",
         cam_inside="cam_in",
+        stream_outside="",
+        stream_inside="",
         data_dir=".",
         static_dir=static_dir,
         version="abc123",
