@@ -8,6 +8,13 @@
 
 export type Status = 'connecting' | 'playing' | 'error' | 'unsupported';
 
+/** Counters the player updates, for the ?debug=1 overlay. */
+export interface LiveStats {
+  bytes: number;
+  reconnects: number;
+  mime: string;
+}
+
 const CODECS = [
   'avc1.640029', 'avc1.64002A', 'avc1.640033', // H.264 high
   'hvc1.1.6.L153.B0', // H.265, only if the browser can play it
@@ -15,7 +22,7 @@ const CODECS = [
 ];
 
 const MAX_QUEUE = 60; // chunks; if we fall this far behind, drop and resync
-const LIVE_EDGE_SLACK = 2; // seconds behind live before we jump forward
+const RESYNC_LAG = 6; // seconds behind live before we give up and jump forward
 const KEEP_BEHIND = 8; // seconds of played video to keep buffered
 const STALL_MS = 8000;
 
@@ -31,6 +38,7 @@ export function startLive(
   video: HTMLVideoElement,
   role: string,
   onStatus: (status: Status, detail?: string) => void,
+  stats?: LiveStats,
 ): () => void {
   if (!MSE) {
     onStatus('unsupported', 'This browser cannot play live video.');
@@ -60,11 +68,13 @@ export function startLive(
     video.load();
   }
 
-  function fail(detail: string) {
+  // `permanent` errors (e.g. a codec this browser can never play) are not retried.
+  function fail(detail: string, permanent = false) {
     if (stopped) return;
     teardown();
     clearTimeout(retryTimer);
     onStatus('error', detail);
+    if (permanent) return;
     // Back off 1s, 2s, 4s... up to 15s.
     retryTimer = setTimeout(connect, Math.min(15000, 1000 * 2 ** retry++));
   }
@@ -72,6 +82,7 @@ export function startLive(
   function connect() {
     if (stopped) return;
     onStatus('connecting');
+    if (stats && retry > 0) stats.reconnects++;
 
     const media = new MSE!();
     const queue: ArrayBuffer[] = [];
@@ -90,7 +101,10 @@ export function startLive(
       if (!buffer || buffer.updating || buffer.buffered.length === 0) return;
       const start = buffer.buffered.start(0);
       const end = buffer.buffered.end(buffer.buffered.length - 1);
-      if (end - video.currentTime > LIVE_EDGE_SLACK) video.currentTime = end - 0.3; // catch up
+      // Catch up gently by playing slightly fast; seeking makes some browsers stutter.
+      const lag = end - video.currentTime;
+      if (lag > RESYNC_LAG) video.currentTime = end - 1;
+      else video.playbackRate = lag > 3 ? 1.25 : lag > 1.5 ? 1.1 : 1;
       if (video.currentTime - start > KEEP_BEHIND) {
         try {
           buffer.remove(start, video.currentTime - KEEP_BEHIND / 2);
@@ -118,12 +132,16 @@ export function startLive(
             if (msg.type !== 'mse') return;
             // go2rtc names the codecs it picked; audio-only means our browser lacked the video codec.
             if (!/avc1|hvc1|hev1|av01|vp09/.test(msg.value)) {
-              return fail('This camera stream is not in a format this browser can play (try an H.264 stream).');
+              return fail(
+                'This camera stream is not in a format this browser can play (try an H.264 stream).',
+                true,
+              );
             }
+            if (stats) stats.mime = msg.value;
             try {
               buffer = media.addSourceBuffer(msg.value);
             } catch {
-              return fail('Unsupported video format.');
+              return fail('Unsupported video format.', true);
             }
             buffer.mode = 'segments';
             buffer.addEventListener('updateend', () => {
@@ -131,6 +149,7 @@ export function startLive(
               pump();
             });
           } else {
+            if (stats) stats.bytes += event.data.byteLength;
             if (queue.length >= MAX_QUEUE) queue.length = 0; // fell behind: resync at next keyframe
             queue.push(event.data);
             pump();
