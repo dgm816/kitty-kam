@@ -37,14 +37,15 @@ Frigate ──MQTT events──▶ backend (FastAPI) ──▶ SQLite
 
 ## Roadmap
 
-1. **Skeleton**: repo, Dockerfile, FastAPI + static frontend, compose file, mock mode.
-2. **Live view**: outdoor and indoor tiles, full-screen tap, works on kiosk and phone.
-3. **Ambient mode**: idle dimming, wake on touch / event. Prototype on the Pi 5 early.
-4. **Events and presence**: MQTT ingest, SQLite, who's-home indicator, auto journal.
-5. **Journal and quick actions**: big-button manual entries, timeline.
-6. **Stats**: arrival/departure heatmap, per-cat counts.
-7. **Polish**: arrival beeps, photo of the day, auth, PWA install, push notifications.
-8. **Later**: temperature sensors via HA/MQTT.
+1. ~~Skeleton~~ (done)
+2. ~~Live view~~ (done: relayed over WebSocket; use H.264 streams)
+3. ~~Ambient mode~~ (done: idle dimming, tap-to-wake, arrival toasts; real backlight control comes with the Pi)
+4. ~~Events and presence~~ (done)
+5. ~~Journal and quick actions~~ (done: automatic entries, one-tap entries with undo, daily summary)
+6. **Stats**: arrival/departure heatmap, per-cat counts (built on the journal's entries).
+7. **Polish**: arrival beeps with a mute toggle, photo of the day, per-cat photos on the Who's Home cards, push notifications.
+8. **Pi kiosk**: boot to Chrome kiosk, backlight helper, wake/sleep.
+9. **Later**: temperature sensors via HA/MQTT.
 
 ## Open items
 

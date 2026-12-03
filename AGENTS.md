@@ -50,6 +50,7 @@ Frontend (run from `frontend/`):
 - **Config via environment variables.** No secrets in the repo. Document each variable in the README or `.env.example`.
 - **Frigate is the source of truth for detections.** Do not add a separate ML pipeline unless asked.
 - **Presence is a best guess.** Model it as inside/outside/unknown per cat with last-seen time and confidence, fused from both cameras.
+- **The journal's automatic entries are derived, never logged.** `journal.derive` recomputes arrivals and departures from stored sightings and `store.journal_sync_auto` reconciles the table, so late corrections from Frigate fix old entries. Tapped entries (`source='manual'`) are never touched by that sync. A schema change needs a migration in `Store._migrate`, because the live database already exists.
 - **Auth fails closed.** Every `/api/*` route and every WebSocket is behind `AuthMiddleware` except the few in `OPEN_PATHS`. A request carrying proxy headers is never treated as LAN. Any new endpoint is protected by default; don't add it to `OPEN_PATHS` without a reason.
 - Keep dependencies small. Prefer the standard library and existing deps over adding new ones. The kiosk is a Pi 5, so mind the frontend bundle size and render cost.
 - Match the existing code style. Add tests for backend logic (presence fusion, event parsing, stats).
