@@ -1,0 +1,171 @@
+[
+  {
+    "id": "1796254364.107343-wgmj27",
+    "camera": "test_-_reolink_rlc-811a",
+    "label": "cat",
+    "zones": [],
+    "start_time": 1796254364.107343,
+    "end_time": 1796255095.846292,
+    "has_clip": true,
+    "has_snapshot": true,
+    "plus_id": null,
+    "retain_indefinitely": false,
+    "sub_label": null,
+    "top_score": null,
+    "false_positive": null,
+    "box": null,
+    "data": {
+      "box": [
+        0.43359375,
+        0.5666666666666667,
+        0.11640625,
+        0.10416666666666667
+      ],
+      "region": [
+        0.37734375,
+        0.4166666666666667,
+        0.234375,
+        0.4166666666666667
+      ],
+      "score": 0.95166015625,
+      "top_score": 0.95166015625,
+      "attributes": [],
+      "snapshot_clean": true,
+      "snapshot_frame_time": 1796255037.691064,
+      "snapshot_area": 11175,
+      "snapshot_estimated_speed": 0,
+      "average_estimated_speed": 0,
+      "velocity_angle": 0,
+      "type": "object",
+      "max_severity": "detection"
+    },
+    "thumbnail": null
+  },
+  {
+    "id": "1796254355.055145-2p7j7x",
+    "camera": "test_-_reolink_rlc-811a",
+    "label": "dog",
+    "zones": [],
+    "start_time": 1796254355.055145,
+    "end_time": 1796254368.194952,
+    "has_clip": true,
+    "has_snapshot": true,
+    "plus_id": null,
+    "retain_indefinitely": false,
+    "sub_label": "Ernie",
+    "top_score": null,
+    "false_positive": null,
+    "box": null,
+    "data": {
+      "box": [
+        0.4546875,
+        0.7138888888888889,
+        0.190625,
+        0.24305555555555555
+      ],
+      "region": [
+        0.29765625,
+        0.16111111111111112,
+        0.471875,
+        0.8388888888888889
+      ],
+      "score": 0.9716796875,
+      "top_score": 0.872802734375,
+      "attributes": [],
+      "snapshot_clean": true,
+      "snapshot_frame_time": 1796254363.882356,
+      "snapshot_area": 42700,
+      "snapshot_estimated_speed": 0,
+      "average_estimated_speed": 0,
+      "velocity_angle": 0,
+      "type": "object",
+      "max_severity": "detection",
+      "sub_label_score": 0.9339999999999999
+    },
+    "thumbnail": null
+  },
+  {
+    "id": "1796254190.139917-kn7v4k",
+    "camera": "test_-_reolink_rlc-811a",
+    "label": "person",
+    "zones": [],
+    "start_time": 1796254190.139917,
+    "end_time": 1796254193.656138,
+    "has_clip": true,
+    "has_snapshot": true,
+    "plus_id": null,
+    "retain_indefinitely": false,
+    "sub_label": null,
+    "top_score": null,
+    "false_positive": null,
+    "box": null,
+    "data": {
+      "box": [
+        0.22890625,
+        0.2861111111111111,
+        0.0765625,
+        0.2986111111111111
+      ],
+      "region": [
+        0.0,
+        0.0,
+        1.415625,
+        2.5166666666666666
+      ],
+      "score": 0.89111328125,
+      "top_score": 0.76953125,
+      "attributes": [],
+      "snapshot_clean": true,
+      "snapshot_frame_time": 1796254190.139917,
+      "snapshot_area": 21070,
+      "snapshot_estimated_speed": 0,
+      "average_estimated_speed": 0,
+      "velocity_angle": 0,
+      "type": "object",
+      "max_severity": "alert"
+    },
+    "thumbnail": null
+  },
+  {
+    "id": "1796253904.085682-3x1t1s",
+    "camera": "test_-_reolink_rlc-811a",
+    "label": "dog",
+    "zones": [],
+    "start_time": 1796253904.085682,
+    "end_time": 1796253905.279417,
+    "has_clip": true,
+    "has_snapshot": true,
+    "plus_id": null,
+    "retain_indefinitely": false,
+    "sub_label": null,
+    "top_score": null,
+    "false_positive": null,
+    "box": null,
+    "data": {
+      "box": [
+        0.31171875,
+        0.7375,
+        0.2078125,
+        0.2569444444444444
+      ],
+      "region": [
+        0.11171875,
+        0.03888888888888889,
+        0.540625,
+        0.9611111111111111
+      ],
+      "score": 0.91943359375,
+      "top_score": 0.93359375,
+      "attributes": [],
+      "snapshot_clean": true,
+      "snapshot_frame_time": 1796253904.085682,
+      "snapshot_area": 49210,
+      "snapshot_estimated_speed": 0,
+      "average_estimated_speed": 0,
+      "velocity_angle": 0,
+      "type": "object",
+      "max_severity": "detection"
+    },
+    "thumbnail": null
+  }
+]
