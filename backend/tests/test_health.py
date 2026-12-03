@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.store import Store
 
 
 def make_client(mock: bool = False, static_dir: str = "/nonexistent") -> TestClient:
@@ -13,6 +14,9 @@ def make_client(mock: bool = False, static_dir: str = "/nonexistent") -> TestCli
         frigate_verify_tls=False,
         mqtt_host="x",
         mqtt_port=1883,
+        mqtt_user="",
+        mqtt_password="",
+        mqtt_topic_prefix="frigate",
         cats=("Pete", "Pedro"),
         labels=("cat",),
         cam_outside="cam_out",
@@ -21,7 +25,7 @@ def make_client(mock: bool = False, static_dir: str = "/nonexistent") -> TestCli
         static_dir=static_dir,
         version="abc123",
     )
-    return TestClient(create_app(settings))
+    return TestClient(create_app(settings, store=Store(":memory:")))
 
 
 def test_health_reports_ok_and_mock_flag():

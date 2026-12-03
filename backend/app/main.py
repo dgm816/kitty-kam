@@ -1,25 +1,113 @@
+import logging
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.staticfiles import StaticFiles
 
+from . import mock
 from .config import Settings
+from .frigate import FrigateClient
+from .mqtt import MqttListener
+from .store import Store
+from .tracker import Tracker
+
+log = logging.getLogger("kitty")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _setup_logging() -> None:
+    # uvicorn only configures its own loggers; make ours visible in container logs.
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # logs full URLs
+
+
+def _iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() if dt else None
+
+
+def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
+    _setup_logging()
     settings = settings or Settings.from_env()
-    app = FastAPI(title="Kitty Kam")
+    if store is None:
+        Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
+        store = Store(str(Path(settings.data_dir) / "kitty.db"))
+    tracker = Tracker(settings, store)
+    mqtt_listener: MqttListener | None = None
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        nonlocal mqtt_listener
+        frigate: FrigateClient | None = None
+        if settings.mock:
+            if store.count() == 0:
+                mock.seed(store, settings.cats, datetime.now(UTC))
+            log.info("mock mode: seeded %d sightings", store.count())
+        else:
+            frigate = FrigateClient(settings)
+            mqtt_listener = MqttListener(settings, tracker.ingest)
+            mqtt_listener.start()
+            try:
+                log.info("backfilled %d sightings from Frigate", await tracker.backfill(frigate))
+            except Exception:
+                # Frigate being down at startup must not stop the app; MQTT fills in later.
+                log.exception("backfill from Frigate failed")
+        yield
+        if mqtt_listener:
+            mqtt_listener.stop()
+        if frigate:
+            await frigate.aclose()
+        store.close()
+
+    app = FastAPI(title="Kitty Kam", lifespan=lifespan)
     app.state.settings = settings
+    app.state.tracker = tracker
 
     @app.get("/api/health")
     def health() -> dict:
         return {"status": "ok", "mock": settings.mock, "version": settings.version}
+
+    @app.get("/api/status")
+    def status() -> dict:
+        """Wiring diagnostics: is MQTT up, are events arriving."""
+        return {
+            "mock": settings.mock,
+            "version": settings.version,
+            "mqtt_connected": mqtt_listener.connected if mqtt_listener else None,
+            "last_event_at": _iso(tracker.last_event_at),
+            "sightings_stored": store.count(),
+            "cats": list(settings.cats),
+        }
+
+    @app.get("/api/presence")
+    def presence() -> list[dict]:
+        return [
+            {
+                "cat": p.cat,
+                "state": p.state.value,
+                "confidence": p.confidence,
+                "last_seen": _iso(p.last_seen),
+                "last_seen_where": p.last_seen_where.value if p.last_seen_where else None,
+            }
+            for p in tracker.presence()
+        ]
+
+    @app.get("/api/sightings")
+    def sightings(hours: int = Query(24, ge=1, le=24 * 30)) -> list[dict]:
+        now = datetime.now(UTC)
+        return [
+            {
+                "event_id": s.event_id,
+                "cat": s.cat,
+                "where": s.where.value,
+                "at": s.at.isoformat(),
+                "active": s.active,
+            }
+            for s in tracker.recent(now, timedelta(hours=hours))
+        ]
 
     # Registered last so /api routes take precedence.
     if Path(settings.static_dir).is_dir():
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="static")
 
     return app
-
-
-app = create_app()

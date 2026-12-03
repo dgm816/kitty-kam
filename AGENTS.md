@@ -25,7 +25,7 @@ The raw commands:
 Backend (run from `backend/`, uses [uv](https://docs.astral.sh/uv/)):
 
 - `uv sync` install dependencies
-- `KITTY_MOCK=1 uv run uvicorn app.main:app --reload` run in mock mode
+- `KITTY_MOCK=1 uv run uvicorn app.main:create_app --factory --reload` run in mock mode
 - `uv run pytest` run tests
 - `uv run ruff check .` and `uv run ruff format .` lint and format (config in `pyproject.toml`)
 

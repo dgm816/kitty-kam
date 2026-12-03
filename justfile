@@ -15,7 +15,7 @@ setup:
 
 # Run the backend in mock mode with auto-reload (port 8000)
 dev-backend:
-    cd backend && KITTY_MOCK=1 uv run uvicorn app.main:app --reload --host 0.0.0.0
+    cd backend && KITTY_MOCK=1 uv run uvicorn app.main:create_app --factory --reload --host 0.0.0.0
 
 # Run the frontend dev server (port 5173, proxies /api); open it on the kiosk with --host
 dev-frontend:
