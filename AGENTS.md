@@ -24,6 +24,13 @@ Backend (run from `backend/`, uses [uv](https://docs.astral.sh/uv/)):
 - `KITTY_MOCK=1 uv run uvicorn app.main:app --reload` run in mock mode
 - `uv run pytest` run tests
 
+Frontend (run from `frontend/`):
+
+- `npm install` install dependencies
+- `npm run dev` dev server on :5173, proxies `/api` to the backend on :8000
+- `npm run check` type-check (needs TypeScript 5.x; `svelte-check` does not support 7 yet)
+- `npm run build` production build to `dist/`
+
 ## Conventions
 
 - **Touch-first UI.** Big targets (at least 48px), no text entry for kiosk flows, no hover-only interactions. Every screen must work at 1280x800 (kiosk) and at phone width.
