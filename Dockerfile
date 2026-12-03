@@ -27,13 +27,15 @@ ENV KITTY_VERSION=$KITTY_VERSION \
     KITTY_DATA_DIR=/data \
     PATH="/app/.venv/bin:$PATH"
 
-# Unraid's default nobody:users, so appdata bind mounts stay writable.
-RUN mkdir -p /data && chown 99:100 /data
-USER 99:100
+# Starts as root, fixes /data ownership, then drops to PUID:PGID (default 99:100,
+# Unraid's nobody:users). See docker-entrypoint.sh.
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+ENV PUID=99 PGID=100
 VOLUME /data
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
   CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)" || exit 1
 
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
