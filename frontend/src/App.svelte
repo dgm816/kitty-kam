@@ -1,6 +1,7 @@
 <script lang="ts">
   import { views, type ViewId } from './lib/nav';
   import { getHealth } from './lib/api';
+  import { watchForNewVersion } from './lib/version';
   import Live from './views/Live.svelte';
   import Placeholder from './views/Placeholder.svelte';
 
@@ -8,6 +9,7 @@
   let mock = $state(false);
 
   getHealth().then((h) => (mock = h.mock)).catch(() => {});
+  watchForNewVersion();
 </script>
 
 <div class="shell">

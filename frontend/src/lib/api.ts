@@ -1,6 +1,7 @@
 export interface Health {
   status: string;
   mock: boolean;
+  version: string;
 }
 
 export async function getHealth(): Promise<Health> {
