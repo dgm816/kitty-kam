@@ -28,6 +28,23 @@ Push to `main`. When CI is green, use **Check for updates** and **Apply update**
 To roll back, edit the container and set the repository to an older tag, for example
 `ghcr.io/dgm816/kitty-kam:1a2b3c4`.
 
+## Login
+
+Set **Login password** in the template (and optionally the user, default `kitty`). Then:
+
+- Devices on your LAN that open the app **directly** (`http://<unraid-host>:8000`) skip the login.
+  Point the kiosk at that address.
+- Anything that arrives through Nginx Proxy Manager is **always** asked to log in, even a device
+  on your LAN, because requests that carry proxy headers are never treated as local. This is
+  deliberate: NPM itself sits on your LAN, so trusting its address would let the whole internet in.
+- A successful login lasts 60 days on that device. The session key is stored in the appdata folder,
+  so restarts and updates don't log anyone out.
+- With no password set, login is off. Don't expose the app through NPM until you set one.
+
+**Existing container:** editing a container does not pull in new template fields. Either delete it
+and re-add it from the updated template, or edit it and use **Add another Path, Port, Variable,
+Label or Device** to add `KITTY_PASSWORD` (and `KITTY_USER` if you want a different user).
+
 ## Nginx Proxy Manager
 
 Point a proxy host at `<unraid-host>:8000`. Enable **Websockets Support** (needed for live video),
