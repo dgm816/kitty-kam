@@ -3,9 +3,19 @@
   import { getHealth } from './lib/api';
   import { watchForNewVersion } from './lib/version';
   import Live from './views/Live.svelte';
+  import WhosHome from './views/WhosHome.svelte';
   import Placeholder from './views/Placeholder.svelte';
 
-  let current: ViewId = $state('home');
+  const fromHash = (): ViewId => {
+    const id = location.hash.slice(1);
+    return views.some((v) => v.id === id) ? (id as ViewId) : 'home';
+  };
+  let current: ViewId = $state(fromHash());
+
+  function go(id: ViewId) {
+    current = id;
+    history.replaceState(null, '', `#${id}`);
+  }
   let mock = $state(false);
   let version = $state('');
 
@@ -21,7 +31,7 @@
 <div class="shell">
   <nav aria-label="Main">
     {#each views as v (v.id)}
-      <button class:active={current === v.id} onclick={() => (current = v.id)}>
+      <button class:active={current === v.id} onclick={() => go(v.id)}>
         <span class="icon">{v.icon}</span>
         <span class="text">{v.label}</span>
       </button>
@@ -33,7 +43,7 @@
     {#if current === 'home'}
       <Live />
     {:else if current === 'who'}
-      <Placeholder title="Who's Home" note="Pete and Pedro status goes here." />
+      <WhosHome />
     {:else if current === 'journal'}
       <Placeholder title="Journal" note="Today's cat journal goes here." />
     {:else}
@@ -51,17 +61,17 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   nav {
-    display: flex; flex-direction: column; gap: 12px;
+    display: flex; flex-direction: column; justify-content: center; gap: 12px;
     padding: 12px; background: var(--surface);
   }
   nav button {
-    flex: 1; min-height: 64px;
+    flex: 0 1 112px; min-height: 64px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     border: 0; border-radius: var(--radius);
     background: transparent; color: var(--muted); cursor: pointer;
   }
   nav button.active { background: var(--surface-2); color: var(--accent); }
-  .version { text-align: center; font-size: 0.65rem; color: var(--muted); opacity: 0.6; }
+  .version { margin-top: auto; text-align: center; font-size: 0.65rem; color: var(--muted); opacity: 0.6; }
   .icon { font-size: 2rem; line-height: 1; }
   .text { font-size: 0.8rem; font-weight: 600; text-align: center; }
   main { position: relative; padding: 16px; min-width: 0; min-height: 0; }
@@ -75,9 +85,11 @@
   @media (max-width: 720px), (orientation: portrait) {
     .shell { grid-template-columns: 1fr; grid-template-rows: 1fr var(--nav-h); }
     nav { grid-row: 2; flex-direction: row; padding: 6px 8px; gap: 6px; }
-    nav button { flex-direction: column; min-height: 0; }
+    nav { justify-content: stretch; }
+    nav button { flex: 1; flex-direction: column; min-height: 0; }
     .icon { font-size: 1.5rem; }
     .text { font-size: 0.7rem; }
+    .version { display: none; }
     main { grid-row: 1; padding: 12px; }
   }
 </style>
