@@ -121,3 +121,13 @@ def test_mock_mode_serves_a_placeholder_and_a_player_friendly_error():
     assert res.headers["content-type"] == "image/svg+xml" and "Inside camera" in res.text
     with client.websocket_connect("/api/live/inside/ws") as ws:
         assert ws.receive_json()["type"] == "error"
+
+
+def test_mock_mode_works_with_no_cameras_configured():
+    base = make_client(mock=True).app.state.settings
+    settings = replace(base, cam_outside="", cam_inside="")
+    client = TestClient(create_app(settings, store=Store(":memory:")))
+    assert client.get("/api/live/outside/snapshot").status_code == 200
+    with client.websocket_connect("/api/live/inside/ws") as ws:
+        assert ws.receive_json()["value"] == "demo mode"
+    assert client.get("/api/live/garage/snapshot").status_code == 404

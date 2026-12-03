@@ -76,7 +76,11 @@ class Settings:
         )
 
     def camera_for(self, role: str) -> str | None:
-        return {"outside": self.cam_outside, "inside": self.cam_inside}.get(role) or None
+        configured = {"outside": self.cam_outside, "inside": self.cam_inside}.get(role)
+        if configured:
+            return configured
+        # Demo mode works with zero setup: stand-in names, since there is no Frigate to ask.
+        return f"mock-{role}" if self.mock and role in ("outside", "inside") else None
 
     def stream_for(self, role: str) -> str | None:
         override = {"outside": self.stream_outside, "inside": self.stream_inside}.get(role)

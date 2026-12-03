@@ -12,6 +12,7 @@
   let status: Status = $state('connecting');
   let detail = $state('');
   let snap = $state(Date.now());
+  let stillOk = $state(true);
 
   // Add ?debug=1 to the URL for a live stats overlay (fps, lag, resolution).
   const debug = new URLSearchParams(location.search).has('debug');
@@ -51,7 +52,14 @@
 </script>
 
 <button class="tile" class:expanded aria-label={`${label} camera${expanded ? ', tap to shrink' : ', tap to enlarge'}`} {onclick}>
-  <img class="still" src={`/api/live/${role}/snapshot?t=${snap}`} alt="" />
+  <img
+    class="still"
+    class:hidden={!stillOk}
+    src={`/api/live/${role}/snapshot?t=${snap}`}
+    alt=""
+    onload={() => (stillOk = true)}
+    onerror={() => (stillOk = false)}
+  />
   <video bind:this={video} muted playsinline autoplay class:shown={status === 'playing'}></video>
   <span class="label">{label}</span>
   {#if debug}<span class="debug">{readout}</span>{/if}
@@ -69,6 +77,7 @@
   .still, video {
     position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
   }
+  .still.hidden { visibility: hidden; }
   video { opacity: 0; transition: opacity 0.3s; background: #000; }
   video.shown { opacity: 1; }
   .label {
