@@ -46,8 +46,14 @@ def test_sub_label_that_is_not_one_of_our_cats_is_unidentified():
 
 
 def test_mqtt_style_sub_label_list():
-    event = {"label": "cat", "camera": "cam_in", "sub_label": ["Pedro", 0.93],
-             "frame_time": 1_800_000_000.0, "end_time": None, "id": "x"}
+    event = {
+        "label": "cat",
+        "camera": "cam_in",
+        "sub_label": ["Pedro", 0.93],
+        "frame_time": 1_800_000_000.0,
+        "end_time": None,
+        "id": "x",
+    }
     s = normalize_event(event, settings())
     assert s.cat == "Pedro" and s.active
     assert s.at == datetime.fromtimestamp(1_800_000_000, tz=UTC)
@@ -63,4 +69,6 @@ def test_ignores_other_labels_cameras_and_false_positives():
     cfg = settings()
     assert normalize_event({**real("person"), "camera": "cam_out"}, cfg) is None
     assert normalize_event({**real("cat"), "camera": "some_other_cam"}, cfg) is None
-    assert normalize_event({**real("cat"), "camera": "cam_out", "false_positive": True}, cfg) is None
+    assert (
+        normalize_event({**real("cat"), "camera": "cam_out", "false_positive": True}, cfg) is None
+    )
