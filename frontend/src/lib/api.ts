@@ -65,3 +65,15 @@ export async function getPresence(): Promise<Presence[]> {
   if (!res.ok) throw new Error(`presence failed: ${res.status}`);
   return res.json();
 }
+
+export interface Settings {
+  idle_seconds: number;
+  dim_level: number;
+  night: { start: string; end: string; dim_level: number };
+}
+
+export async function getSettings(): Promise<Settings> {
+  const res = await api('/api/settings');
+  if (!res.ok) throw new Error(`settings failed: ${res.status}`);
+  return res.json();
+}

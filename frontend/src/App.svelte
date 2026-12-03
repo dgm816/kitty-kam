@@ -1,7 +1,10 @@
 <script lang="ts">
   import { views, type ViewId } from './lib/nav';
-  import { getHealth, getMe, logout, setUnauthorizedHandler, type Me } from './lib/api';
+  import { ambient } from './lib/ambient.svelte';
+  import { getHealth, getMe, getSettings, logout, setUnauthorizedHandler, type Me } from './lib/api';
+  import { presence } from './lib/presence.svelte';
   import { watchForNewVersion } from './lib/version';
+  import Ambient from './views/Ambient.svelte';
   import Live from './views/Live.svelte';
   import Login from './views/Login.svelte';
   import WhosHome from './views/WhosHome.svelte';
@@ -47,11 +50,49 @@
     })
     .catch(() => {});
   watchForNewVersion();
+
+  // Testing aids: ?idle=15 dims after 15 seconds; ?demo=1 fakes a cat arriving or leaving
+  // (every 30 seconds, or ?demo=10 for every 10) so wake-up and toasts can be seen.
+  const params = new URLSearchParams(location.search);
+  const idleOverride = params.has('idle') ? Number(params.get('idle')) : undefined;
+  const demoEvery = params.has('demo') ? Number(params.get('demo')) || 30 : 0;
+
+  // Everything that runs only while signed in: shared polling and ambient mode.
+  $effect(() => {
+    if (gate !== 'ok') return;
+    presence.start();
+    ambient.onDim = () => go('home'); // back to the live view when the screen dims
+    getSettings()
+      .then((settings) => ambient.start(settings, idleOverride))
+      .catch(() => {});
+
+    const stopListening = presence.onChange(({ cat, state }) => {
+      ambient.wakeForEvent();
+      ambient.showToast(state === 'inside' ? '🏠' : '🌳', state === 'inside' ? `${cat} is home!` : `${cat} went outside`);
+    });
+
+    let demo: ReturnType<typeof setInterval> | undefined;
+    if (demoEvery > 0) {
+      let comingHome = true;
+      demo = setInterval(() => {
+        presence.emit({ cat: presence.cats[0]?.cat ?? 'Pete', state: comingHome ? 'inside' : 'outside' });
+        comingHome = !comingHome;
+      }, demoEvery * 1000);
+    }
+
+    return () => {
+      presence.stop();
+      ambient.stop();
+      stopListening();
+      clearInterval(demo);
+    };
+  });
 </script>
 
 {#if gate === 'login'}
   <Login onsuccess={checkAccess} />
 {:else if gate === 'ok'}
+<Ambient />
 <div class="shell">
   <nav aria-label="Main">
     {#each views as v (v.id)}

@@ -1,36 +1,11 @@
 <script lang="ts">
-  import { getPresence, type Presence } from '../lib/api';
   import { describe } from '../lib/describe';
-
-  const POLL_MS = 10_000;
-
-  let cats: Presence[] = $state([]);
-  let now = $state(new Date());
-  let failed = $state(false);
-  let loaded = $state(false);
-
-  async function refresh() {
-    try {
-      cats = await getPresence();
-      failed = false;
-    } catch {
-      failed = true; // keep showing the last good data
-    } finally {
-      loaded = true;
-      now = new Date();
-    }
-  }
-
-  $effect(() => {
-    refresh();
-    const poll = setInterval(refresh, POLL_MS);
-    return () => clearInterval(poll);
-  });
+  import { presence } from '../lib/presence.svelte';
 </script>
 
-<section class="who" class:single={cats.length === 1}>
-  {#each cats as p (p.cat)}
-    {@const card = describe(p, now)}
+<section class="who">
+  {#each presence.cats as p (p.cat)}
+    {@const card = describe(p, presence.now)}
     <article class={`card ${card.tone}`}>
       <div class="avatar" aria-hidden="true">{card.icon}</div>
       <h2>{card.headline}</h2>
@@ -38,10 +13,10 @@
     </article>
   {/each}
 
-  {#if loaded && cats.length === 0}
+  {#if presence.loaded && presence.cats.length === 0}
     <p class="empty">No cats set up yet.</p>
   {/if}
-  {#if failed}
+  {#if presence.failed}
     <p class="offline">Can't reach the server. Showing the last update.</p>
   {/if}
 </section>
