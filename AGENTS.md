@@ -18,7 +18,7 @@ Keep this section current as code lands.
 
 ## Commands
 
-[`just`](https://just.systems) wraps the common tasks; run `just` to list them. Key recipes: `just dev-backend`, `just dev-frontend`, `just check` (lint, tests, type-check, build), `just fmt` (auto-fix and format with ruff), `just smoke` (build the image, run it, check it serves), `just deploy` (build and run on Unraid over SSH; set `UNRAID_HOST` and `UNRAID_DATA`), `just rollback <sha>`. Images are tagged with the git short SHA, which the app reports in `/api/health` and the kiosk uses to auto-reload after a deploy. CI (`.github/workflows/ci.yml`) runs the same checks and publishes the image to GHCR from `main`.
+[`just`](https://just.systems) wraps the common tasks; run `just` to list them. Key recipes: `just dev-backend`, `just dev-frontend`, `just check` (lint, tests, type-check, build), `just fmt` (auto-fix and format with ruff), `just smoke` (build the image, run it, check it serves), `just deploy` (dev instance `kitty-kam-dev` on Unraid over SSH; set `UNRAID_HOST` in `.env`), `just rollback <sha>`. Images are tagged with the git short SHA, which the app reports in `/api/health` and the kiosk uses to auto-reload after a deploy. CI (`.github/workflows/ci.yml`) runs the same checks and publishes the image to GHCR from `main`.
 
 The raw commands:
 
@@ -32,7 +32,8 @@ Backend (run from `backend/`, uses [uv](https://docs.astral.sh/uv/)):
 Docker (run from the repo root):
 
 - `docker compose up --build` build and run on :8000 (mock mode by default)
-- The image runs as UID 99:100 (Unraid `nobody:users`); `/data` is the persistent volume
+- The container starts as root, fixes `/data` ownership, then drops to `PUID:PGID` (default 99:100, Unraid `nobody:users`); `/data` is the persistent volume
+- Production runs from the Unraid template in `unraid/` (see `docs/DEPLOY.md`), not compose. Keep the template's variables in sync with `app/config.py` and `.env.example`
 
 Frontend (run from `frontend/`):
 
@@ -60,6 +61,7 @@ Frontend (run from `frontend/`):
 
 ## Working agreements
 
+- The repo is public (GPL-3.0-or-later). Never commit secrets, credentials, or real hostnames/IPs; put them in `.env` (gitignored) and use placeholders in docs and examples.
 - Ask before making architectural changes or adding major dependencies.
 - Don't touch the owner's Frigate, Unraid or NPM configuration. Describe needed changes instead.
 - Verify changes by running them (tests, or mock mode with the UI) before calling work done.
