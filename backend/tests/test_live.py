@@ -2,6 +2,7 @@ import asyncio
 import json
 import threading
 from dataclasses import replace
+from http import HTTPStatus
 
 import httpx
 import pytest
@@ -18,7 +19,8 @@ from tests.test_health import make_client
 class FakeFrigate:
     """A stand-in for Frigate's go2rtc WebSocket, running in its own thread."""
 
-    def __init__(self):
+    def __init__(self, reject: HTTPStatus | None = None):
+        self.reject = reject
         self.cookies: list[str] = []
         self.paths: list[str] = []
         self.client_messages: list[str] = []
@@ -34,8 +36,12 @@ class FakeFrigate:
         await ws.send(b"\x00\x01\x02fragment")
         await asyncio.sleep(0.3)
 
+    async def _refuse(self, connection, request):
+        if self.reject:
+            return connection.respond(self.reject, "no")
+
     async def _run(self):
-        async with serve(self._handler, "127.0.0.1", 0) as server:
+        async with serve(self._handler, "127.0.0.1", 0, process_request=self._refuse) as server:
             self.port = server.sockets[0].getsockname()[1]
             self._ready.set()
             await asyncio.Event().wait()
@@ -97,7 +103,15 @@ def test_unreachable_frigate_tells_the_player_instead_of_hanging():
     frigate = FrigateClient(settings, transport=httpx.MockTransport(lambda r: httpx.Response(200)))
     client = TestClient(create_app(settings, store=Store(":memory:"), frigate=frigate))
     with client.websocket_connect("/api/live/outside/ws") as ws:
-        assert ws.receive_json() == {"type": "error", "value": "camera unavailable"}
+        assert ws.receive_json() == {"type": "error", "value": "Frigate unreachable"}
+
+
+def test_unknown_camera_is_explained_not_just_unavailable():
+    # Frigate answers 403 for a camera it does not have, e.g. a typo in the settings.
+    fake = FakeFrigate(reject=HTTPStatus.FORBIDDEN).start()
+    with live_client(fake).websocket_connect("/api/live/inside/ws") as ws:
+        message = ws.receive_json()
+    assert message["type"] == "error" and "check its name" in message["value"]
 
 
 def test_mock_mode_serves_a_placeholder_and_a_player_friendly_error():

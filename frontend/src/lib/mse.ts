@@ -128,7 +128,7 @@ export function startLive(
         socket.onmessage = (event) => {
           if (typeof event.data === 'string') {
             const msg = JSON.parse(event.data);
-            if (msg.type === 'error') return fail(`Camera unavailable (${msg.value}).`);
+            if (msg.type === 'error') return fail(`Camera unavailable: ${msg.value}.`);
             if (msg.type !== 'mse') return;
             // go2rtc names the codecs it picked; audio-only means our browser lacked the video codec.
             if (!/avc1|hvc1|hev1|av01|vp09/.test(msg.value)) {

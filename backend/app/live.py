@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 import websockets
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket
+from starlette.websockets import WebSocketDisconnect
 from websockets.exceptions import InvalidStatus
 
 from .config import Settings
@@ -75,7 +76,14 @@ async def live(ws: WebSocket, role: str) -> None:
         upstream = await _connect(frigate, path)
     except Exception as exc:
         log.warning("live %s: could not reach Frigate: %s", role, exc)
-        await ws.send_json({"type": "error", "value": "camera unavailable"})
+        # 403/404 from Frigate means it does not know that camera: usually a typo in the settings.
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        hint = (
+            "camera not found, check its name in the settings"
+            if status in (403, 404)
+            else "Frigate unreachable"
+        )
+        await ws.send_json({"type": "error", "value": hint})
         await ws.close()
         return
 
@@ -103,7 +111,7 @@ async def live(ws: WebSocket, role: str) -> None:
         for task in tasks:
             task.cancel()
         await upstream.close()
-        with contextlib.suppress(RuntimeError):  # already closed
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):  # browser already left
             await ws.close()
 
 
