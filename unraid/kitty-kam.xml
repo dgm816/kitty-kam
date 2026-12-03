@@ -35,6 +35,8 @@
   <Config Name="Object labels" Target="KITTY_LABELS" Default="cat" Mode="" Description="Frigate labels that count as a cat. Add dog to test with dogs." Type="Variable" Display="advanced" Required="false" Mask="false">cat</Config>
   <Config Name="Outside camera" Target="KITTY_CAM_OUTSIDE" Default="" Mode="" Description="Frigate camera name watching outside the cat house." Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Inside camera" Target="KITTY_CAM_INSIDE" Default="" Mode="" Description="Frigate camera name inside the cat house." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Outside stream" Target="KITTY_STREAM_OUTSIDE" Default="" Mode="" Description="Optional go2rtc stream name to play for the outside camera (e.g. a lighter H.264 sub-stream). Blank uses the camera name." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Inside stream" Target="KITTY_STREAM_INSIDE" Default="" Mode="" Description="Optional go2rtc stream name to play for the inside camera. Blank uses the camera name." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Mock mode" Target="KITTY_MOCK" Default="0" Mode="" Description="1 to run on fake data without Frigate/MQTT (demo)." Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User the app runs as. 99 is Unraid's nobody." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group the app runs as. 100 is Unraid's users." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
