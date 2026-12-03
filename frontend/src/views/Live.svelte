@@ -1,16 +1,25 @@
 <script lang="ts">
+  import LiveTile from './LiveTile.svelte';
+
   const cams = [
     { id: 'outside', label: 'Outside' },
     { id: 'inside', label: 'Inside' },
   ];
+
+  // Tap a tile to fill the screen with it; tap again to go back. The hidden
+  // camera's stream is closed, which saves bandwidth and CPU on the Pi.
+  let expanded: string | null = $state(null);
+  const shown = $derived(expanded ? cams.filter((c) => c.id === expanded) : cams);
 </script>
 
-<section class="live">
-  {#each cams as cam (cam.id)}
-    <button class="tile" aria-label={`${cam.label} camera`}>
-      <span class="feed">Live video coming soon</span>
-      <span class="label">{cam.label}</span>
-    </button>
+<section class="live" class:single={expanded !== null}>
+  {#each shown as cam (cam.id)}
+    <LiveTile
+      role={cam.id}
+      label={cam.label}
+      expanded={expanded === cam.id}
+      onclick={() => (expanded = expanded === cam.id ? null : cam.id)}
+    />
   {/each}
 </section>
 
@@ -22,23 +31,10 @@
     /* Kiosk and landscape: side by side. */
     grid-template-columns: 1fr 1fr;
   }
+  .live.single { grid-template-columns: 1fr; }
   /* Phone portrait: stacked. */
   @media (max-width: 720px), (orientation: portrait) {
     .live { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-  }
-  .tile {
-    position: relative;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--surface);
-    overflow: hidden;
-    min-height: 0;
-    cursor: pointer;
-  }
-  .feed { position: absolute; inset: 0; display: grid; place-content: center; color: var(--muted); }
-  .label {
-    position: absolute; left: 16px; bottom: 16px;
-    padding: 8px 16px; border-radius: 999px;
-    background: rgb(0 0 0 / 0.55); font-size: 1.1rem; font-weight: 600;
+    .live.single { grid-template-rows: 1fr; }
   }
 </style>
