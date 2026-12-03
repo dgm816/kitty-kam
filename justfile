@@ -1,7 +1,7 @@
 # Kitty Kam tasks. Run `just` to list them.
 
 # Docker host for `just deploy` (an SSH target). Override: UNRAID_HOST=root@tower just deploy
-unraid_host := env("UNRAID_HOST", "root@unraid")
+unraid_host := env("UNRAID_HOST", "root@<unraid-host>")
 unraid_data := env("UNRAID_DATA", "/mnt/user/appdata/kitty-kam")
 version := `git rev-parse --short HEAD`
 
@@ -36,6 +36,8 @@ docker-up:
 
 # Build on the Unraid host over SSH and (re)start the container
 deploy: check
+    # Create the appdata dir owned by the container user (99:100, nobody:users).
+    ssh {{unraid_host}} 'mkdir -p {{unraid_data}} && chown 99:100 {{unraid_data}}'
     DOCKER_HOST=ssh://{{unraid_host}} KITTY_VERSION={{version}} KITTY_DATA_HOST={{unraid_data}} \
         docker compose up -d --build
     @echo "deployed {{version}} to {{unraid_host}}"
