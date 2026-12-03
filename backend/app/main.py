@@ -63,7 +63,7 @@ def create_app(
         if settings.mock:
             if store.count() == 0:
                 mock.seed(store, settings.cats, datetime.now(UTC))
-                tracker.sync_journal(window=timedelta(days=10))
+                tracker.sync_journal(window=timedelta(days=35))
             log.info("mock mode: seeded %d sightings", store.count())
         else:
             mqtt_listener = MqttListener(settings, tracker.ingest)
@@ -158,6 +158,26 @@ def create_app(
         before = {c: store.journal_last_auto_before(c, start) for c in settings.cats}
         summary = summarize(entries, settings.cats, start, end, datetime.now(UTC), before)
         return {"entries": [_entry(e) for e in entries], "summary": summary}
+
+    @app.get("/api/trips")
+    def trips(start: datetime, end: datetime) -> dict:
+        """Arrivals and departures in [start, end), for the stats screen.
+
+        The browser buckets them by its own local hour and weekday, which keeps daylight-saving
+        changes right without the server needing a timezone database.
+        """
+        if start.tzinfo is None or end.tzinfo is None:
+            raise HTTPException(422, "start and end need a timezone (use ISO 8601 with Z)")
+        if not start < end <= start + timedelta(days=366):
+            raise HTTPException(422, "end must be after start, within 366 days")
+        first = store.journal_first_auto_at()
+        return {
+            "trips": [
+                {"at": e.at.isoformat(), "kind": e.kind, "cat": e.cat}
+                for e in store.journal_trips_between(start, end)
+            ],
+            "first_at": first.isoformat() if first else None,
+        }
 
     @app.post("/api/journal", status_code=201)
     def add_journal_entry(body: NewEntry) -> dict:

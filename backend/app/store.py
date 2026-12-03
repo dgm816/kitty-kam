@@ -123,6 +123,16 @@ class Store:
             ).fetchall()
         return [JournalEntry(i, _dt(at), kind, cat, source) for i, at, kind, cat, source in rows]
 
+    def journal_trips_between(self, start: datetime, end: datetime) -> list[JournalEntry]:
+        """Automatic arrivals and departures only (what the stats are built from)."""
+        return [e for e in self.journal_between(start, end) if e.source == "auto"]
+
+    def journal_first_auto_at(self) -> datetime | None:
+        """When the very first automatic entry happened, so averages don't count days before it."""
+        with self._lock:
+            row = self._db.execute("SELECT MIN(at) FROM journal WHERE source='auto'").fetchone()
+        return _dt(row[0]) if row and row[0] is not None else None
+
     def journal_delete_manual(self, entry_id: int) -> bool:
         """Remove a tapped entry (undo). Automatic entries can't be deleted by hand."""
         with self._lock, self._db:

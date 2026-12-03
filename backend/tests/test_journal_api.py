@@ -200,3 +200,72 @@ def test_backfill_style_ingest_in_any_order_gives_the_same_journal():
             ]
         )
     assert results[0] == results[1] and [k for k, _ in results[0]] == ["left", "arrived"]
+
+
+def test_trips_endpoint_returns_only_automatic_arrivals_and_departures():
+    store = Store(":memory:")
+    client = TestClient(create_app(make_client().app.state.settings, store=store))
+    noon = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    store.journal_add(noon, "left", "Pete", "auto")
+    store.journal_add(noon + timedelta(hours=2), "arrived", "Pete", "auto")
+    store.journal_add_manual(noon, "fed", None)  # tapped entries are not trips
+    rng = {"start": iso(noon - timedelta(days=1)), "end": iso(noon + timedelta(days=1))}
+    body = client.get("/api/trips", params=rng).json()
+    assert [(t["kind"], t["cat"]) for t in body["trips"]] == [("left", "Pete"), ("arrived", "Pete")]
+    assert body["first_at"] == noon.isoformat()
+
+
+def test_trips_first_at_is_empty_before_any_trip_and_range_is_validated():
+    client = make_client()
+    now = datetime.now(UTC)
+    ok = {"start": iso(now - timedelta(days=90)), "end": iso(now)}
+    assert client.get("/api/trips", params=ok).json() == {"trips": [], "first_at": None}
+    too_long = {"start": iso(now - timedelta(days=400)), "end": iso(now)}
+    assert client.get("/api/trips", params=too_long).status_code == 422
+    assert (
+        client.get(
+            "/api/trips", params={"start": "2026-01-01T00:00:00", "end": ok["end"]}
+        ).status_code
+        == 422
+    )
+
+
+def test_mock_mode_has_a_month_of_varied_trips_for_the_stats():
+    settings = make_client(mock=True).app.state.settings
+    with TestClient(create_app(settings, store=Store(":memory:"))) as client:
+        rng = {
+            "start": iso(datetime.now(UTC) - timedelta(days=40)),
+            "end": iso(datetime.now(UTC) + timedelta(days=1)),
+        }
+        trips = client.get("/api/trips", params=rng).json()["trips"]
+    pete_left = [t for t in trips if t["cat"] == "Pete" and t["kind"] == "left"]
+    assert 40 <= len(pete_left) <= 60  # ~2 a day for 30 days, minus rainy-day skips
+    hours = {datetime.fromisoformat(t["at"]).hour for t in pete_left}
+    assert len(hours) >= 4  # weekdays, weekends and jitter spread them out
+
+
+def test_mock_times_are_in_the_servers_local_timezone_not_utc(monkeypatch):
+    import os
+    import time
+
+    from app import mock
+
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = "America/Chicago"
+    time.tzset()
+    try:
+        store = Store(":memory:")
+        mock.seed(store, ("Pete",), datetime(2026, 12, 20, 15, 0, tzinfo=UTC), days=10)
+        hours = {
+            s.at.astimezone().hour
+            for s in store.since(datetime(2026, 1, 1, tzinfo=UTC))
+            if s.event_id.startswith("mock") and s.at.day != 20
+        }
+    finally:
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
+    # Cats go out around 7-11 AM and 4-8 PM local; in UTC those would read as 1-5 AM and 10 AM-2 PM.
+    assert hours and min(hours) >= 6 and max(hours) <= 21, sorted(hours)

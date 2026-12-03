@@ -7,26 +7,34 @@ from .models import Sighting, Where
 from .store import Store
 
 
-def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 7) -> None:
-    """Fill the store with a week of comings and goings, ending in a plausible 'now'.
+def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> None:
+    """Fill the store with a month of comings and goings, ending in a plausible 'now'.
 
     Deterministic, so screenshots and tests are repeatable.
     """
     rng = random.Random(42)
     n = 0
+    # Local time, so "out at 7 AM" reads as 7 AM on the screen. (Set TZ on the container for yours.)
+    now = now.astimezone()
 
     def add(cat: str, where: Where, at: datetime, active: bool = False) -> None:
         nonlocal n
         n += 1
         store.upsert(Sighting(cat, where, at, active, event_id=f"mock-{n}"))
 
-    for cat in cats:
+    for i, cat in enumerate(cats):
         for d in range(days, 0, -1):
             day = (now - timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
+            weekend = day.weekday() >= 5
             # Out in the morning, back for an afternoon nap, out again in the evening.
-            for start_h, end_h in ((7, 11), (16, 19)):
-                out = day + timedelta(hours=start_h, minutes=rng.randint(0, 90))
-                back = day + timedelta(hours=end_h, minutes=rng.randint(0, 90))
+            # Weekends start later, the second cat is a little slower, and rainy days
+            # (about one in six) skip the evening trip.
+            trips = [(9 if weekend else 7, 13 if weekend else 11)]
+            if rng.random() > 1 / 6:
+                trips.append((16, 19))
+            for start_h, end_h in trips:
+                out = day + timedelta(hours=start_h + i * 0.5, minutes=rng.randint(0, 75))
+                back = day + timedelta(hours=end_h + i * 0.5, minutes=rng.randint(0, 75))
                 add(cat, Where.INSIDE, out - timedelta(minutes=2))
                 add(cat, Where.OUTSIDE, out)
                 add(cat, Where.OUTSIDE, back - timedelta(minutes=1))
