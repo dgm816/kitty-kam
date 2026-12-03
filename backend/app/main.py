@@ -3,8 +3,9 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from . import mock
 from .auth import Auth, AuthMiddleware
@@ -12,7 +13,9 @@ from .auth import router as auth_router
 from .cameras import check_cameras, warn_about_problems
 from .config import Settings
 from .frigate import FrigateClient
+from .journal import MANUAL_KINDS, summarize
 from .live import router as live_router
+from .models import JournalEntry
 from .mqtt import MqttListener
 from .store import Store
 from .tracker import Tracker
@@ -28,6 +31,15 @@ def _setup_logging() -> None:
 
 def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
+
+class NewEntry(BaseModel):
+    kind: str
+    cat: str | None = None
+
+
+def _entry(e: JournalEntry) -> dict:
+    return {"id": e.id, "at": e.at.isoformat(), "kind": e.kind, "cat": e.cat, "source": e.source}
 
 
 def create_app(
@@ -51,6 +63,7 @@ def create_app(
         if settings.mock:
             if store.count() == 0:
                 mock.seed(store, settings.cats, datetime.now(UTC))
+                tracker.sync_journal(window=timedelta(days=10))
             log.info("mock mode: seeded %d sightings", store.count())
         else:
             mqtt_listener = MqttListener(settings, tracker.ingest)
@@ -133,6 +146,38 @@ def create_app(
             }
             for s in tracker.recent(now, timedelta(hours=hours))
         ]
+
+    @app.get("/api/journal")
+    def journal(start: datetime, end: datetime) -> dict:
+        """Entries and a summary for [start, end). The browser sends its own local day."""
+        if start.tzinfo is None or end.tzinfo is None:
+            raise HTTPException(422, "start and end need a timezone (use ISO 8601 with Z)")
+        if not start < end <= start + timedelta(days=32):
+            raise HTTPException(422, "end must be after start, within 32 days")
+        entries = store.journal_between(start, end)
+        before = {c: store.journal_last_auto_before(c, start) for c in settings.cats}
+        summary = summarize(entries, settings.cats, start, end, datetime.now(UTC), before)
+        return {"entries": [_entry(e) for e in entries], "summary": summary}
+
+    @app.post("/api/journal", status_code=201)
+    def add_journal_entry(body: NewEntry) -> dict:
+        """A tapped entry like "Fed them", stamped now."""
+        if body.kind not in MANUAL_KINDS:
+            raise HTTPException(422, f"kind must be one of {', '.join(MANUAL_KINDS)}")
+        known = {c.lower(): c for c in settings.cats}
+        cat = None
+        if body.cat is not None:
+            cat = known.get(body.cat.lower())
+            if cat is None:
+                raise HTTPException(422, "unknown cat")
+        return _entry(store.journal_add_manual(datetime.now(UTC), body.kind, cat))
+
+    @app.delete("/api/journal/{entry_id}", status_code=204)
+    def delete_journal_entry(entry_id: int) -> Response:
+        """Undo a tapped entry. Automatic entries can't be deleted."""
+        if not store.journal_delete_manual(entry_id):
+            raise HTTPException(404)
+        return Response(status_code=204)
 
     # Registered last so /api routes take precedence.
     if Path(settings.static_dir).is_dir():
