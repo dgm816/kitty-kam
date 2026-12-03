@@ -94,6 +94,19 @@ def create_app(
             "cameras": await check_cameras(settings, frigate),
         }
 
+    @app.get("/api/settings")
+    def ui_settings() -> dict:
+        """Display settings the frontend needs (ambient mode)."""
+        return {
+            "idle_seconds": round(settings.idle_minutes * 60),
+            "dim_level": settings.dim_level,
+            "night": {
+                "start": settings.night_start,
+                "end": settings.night_end,
+                "dim_level": settings.night_dim_level,
+            },
+        }
+
     @app.get("/api/presence")
     def presence() -> list[dict]:
         return [

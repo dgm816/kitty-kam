@@ -6,6 +6,28 @@ def _flag(name: str, default: bool = False) -> bool:
     return os.environ.get(name, str(int(default))).lower() in ("1", "true", "yes", "on")
 
 
+def _number(name: str, default: float, low: float, high: float) -> float:
+    raw = os.environ.get(name, str(default))
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from None
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}, got {value}")
+    return value
+
+
+def _hhmm(name: str, default: str) -> str:
+    raw = os.environ.get(name, default).strip()
+    try:
+        hours, minutes = raw.split(":")
+        if not (0 <= int(hours) <= 23 and 0 <= int(minutes) <= 59):
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"{name} must look like 21:30, got {raw!r}") from None
+    return raw
+
+
 def _csv(name: str, default: str) -> tuple[str, ...]:
     return tuple(p.strip() for p in os.environ.get(name, default).split(",") if p.strip())
 
@@ -39,6 +61,12 @@ class Settings:
     auth_password: str
     lan_nets: tuple[str, ...]
     secret: str  # signs session cookies; generated and stored in the data dir if empty
+    # Ambient mode: dim the screen after this many idle minutes (0 turns it off).
+    idle_minutes: float
+    dim_level: float  # 0..1, how dark the overlay gets
+    night_start: str  # HH:MM; between night_start and night_end it dims further
+    night_end: str
+    night_dim_level: float
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
@@ -70,6 +98,11 @@ class Settings:
                 "KITTY_LAN_NETS", "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
             ),
             secret=os.environ.get("KITTY_SECRET", ""),
+            idle_minutes=_number("KITTY_IDLE_MINUTES", 5, low=0, high=24 * 60),
+            dim_level=_number("KITTY_DIM_LEVEL", 0.8, low=0, high=1),
+            night_start=_hhmm("KITTY_NIGHT_START", "21:00"),
+            night_end=_hhmm("KITTY_NIGHT_END", "07:00"),
+            night_dim_level=_number("KITTY_NIGHT_DIM_LEVEL", 0.92, low=0, high=1),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
             version=os.environ.get("KITTY_VERSION", "dev"),

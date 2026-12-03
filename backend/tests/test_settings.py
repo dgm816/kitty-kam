@@ -1,0 +1,45 @@
+import pytest
+
+from app.config import Settings
+from tests.test_health import make_client
+
+
+def test_ui_settings_endpoint_reports_ambient_config():
+    body = make_client().get("/api/settings").json()
+    assert body == {
+        "idle_seconds": 300,
+        "dim_level": 0.8,
+        "night": {"start": "21:00", "end": "07:00", "dim_level": 0.92},
+    }
+
+
+def test_defaults_are_sensible(monkeypatch):
+    for name in ("KITTY_IDLE_MINUTES", "KITTY_DIM_LEVEL", "KITTY_NIGHT_START", "KITTY_NIGHT_END"):
+        monkeypatch.delenv(name, raising=False)
+    s = Settings.from_env()
+    assert (s.idle_minutes, s.dim_level, s.night_start, s.night_end) == (5, 0.8, "21:00", "07:00")
+
+
+def test_idle_can_be_fractional_and_zero_turns_it_off(monkeypatch):
+    monkeypatch.setenv("KITTY_IDLE_MINUTES", "0.5")
+    assert Settings.from_env().idle_minutes == 0.5
+    monkeypatch.setenv("KITTY_IDLE_MINUTES", "0")
+    assert Settings.from_env().idle_minutes == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("KITTY_IDLE_MINUTES", "soon"),
+        ("KITTY_IDLE_MINUTES", "-1"),
+        ("KITTY_DIM_LEVEL", "1.5"),
+        ("KITTY_NIGHT_DIM_LEVEL", "dark"),
+        ("KITTY_NIGHT_START", "9pm"),
+        ("KITTY_NIGHT_END", "25:00"),
+        ("KITTY_NIGHT_START", "21:75"),
+    ],
+)
+def test_bad_values_fail_at_startup_with_a_clear_message(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name):
+        Settings.from_env()
