@@ -18,6 +18,10 @@ Keep this section current as code lands.
 
 ## Commands
 
+[`just`](https://just.systems) wraps the common tasks; run `just` to list them. Key recipes: `just dev-backend`, `just dev-frontend`, `just check` (tests, type-check, build), `just deploy` (build and run on Unraid over SSH; set `UNRAID_HOST` and `UNRAID_DATA`), `just rollback <sha>`. Images are tagged with the git short SHA, which the app reports in `/api/health` and the kiosk uses to auto-reload after a deploy. CI (`.github/workflows/ci.yml`) runs the same checks and publishes the image to GHCR from `main`.
+
+The raw commands:
+
 Backend (run from `backend/`, uses [uv](https://docs.astral.sh/uv/)):
 
 - `uv sync` install dependencies
