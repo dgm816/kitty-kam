@@ -55,9 +55,11 @@ Between 21:00 and 07:00 it dims further. All of this is set by the template's di
 This dims the *picture*; a browser can't change the real backlight. On the Pi display the backlight
 itself needs a small helper on the Pi, which comes later.
 
-To try it without waiting, add these to the page address: `?idle=15` dims after 15 seconds, and
-`?demo=1` fakes a cat arriving or leaving every 30 seconds (`?demo=10` for every 10), e.g.
-`http://<unraid-host>:8000/?idle=15&demo=10`.
+To try it without waiting, add these to the page address: `?idle=10` dims after 10 seconds, and
+`?demo=40` fakes a cat arriving or leaving every 40 seconds, e.g.
+`http://<unraid-host>:8000/?idle=10&demo=40`. Keep the demo interval comfortably longer than the
+idle time: every event wakes the screen and restarts the idle countdown, so a demo that fires more
+often than the idle time means it never dims. Keep the mouse still while you wait.
 
 ## Nginx Proxy Manager
 
