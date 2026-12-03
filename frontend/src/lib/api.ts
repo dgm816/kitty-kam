@@ -116,3 +116,21 @@ export async function addJournalEntry(kind: string): Promise<JournalEntry> {
 export async function deleteJournalEntry(id: number): Promise<void> {
   await api(`/api/journal/${id}`, { method: 'DELETE' });
 }
+
+export interface Trip {
+  at: string;
+  kind: 'left' | 'arrived';
+  cat: string;
+}
+
+export interface TripsData {
+  trips: Trip[];
+  first_at: string | null;
+}
+
+export async function getTrips(start: Date, end: Date): Promise<TripsData> {
+  const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
+  const res = await api(`/api/trips?${query}`);
+  if (!res.ok) throw new Error(`trips failed: ${res.status}`);
+  return res.json();
+}
