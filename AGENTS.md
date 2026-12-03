@@ -14,7 +14,15 @@ Read `docs/PLAN.md` first. It holds the decisions already made. Do not re-litiga
 - `frontend/`  Svelte + Vite + TypeScript PWA
 - `docs/`      planning notes
 
-Keep this section current as code lands. Add exact build, run and test commands here once they exist.
+Keep this section current as code lands.
+
+## Commands
+
+Backend (run from `backend/`, uses [uv](https://docs.astral.sh/uv/)):
+
+- `uv sync` install dependencies
+- `KITTY_MOCK=1 uv run uvicorn app.main:app --reload` run in mock mode
+- `uv run pytest` run tests
 
 ## Conventions
 
