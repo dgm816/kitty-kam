@@ -39,6 +39,7 @@ Frontend (run from `frontend/`):
 
 - `npm install` install dependencies
 - `npm run dev` dev server on :5173, proxies `/api` to the backend on :8000
+- `npm test` run unit tests (Node's built-in runner; pure logic only, no framework)
 - `npm run check` type-check (needs TypeScript 5.x; `svelte-check` does not support 7 yet)
 - `npm run build` production build to `dist/`
 

@@ -45,6 +45,20 @@ Set **Login password** in the template (and optionally the user, default `kitty`
 and re-add it from the updated template, or edit it and use **Add another Path, Port, Variable,
 Label or Device** to add `KITTY_PASSWORD` (and `KITTY_USER` if you want a different user).
 
+## Ambient mode (dimming)
+
+After a few idle minutes the screen fades down, returns to the live view and shows a quiet clock.
+A touch wakes it (that first tap is swallowed, so nothing is pressed by accident), and so does a
+cat arriving or leaving: it pops up a "Pete is home!" message, then dims again after a minute.
+Between 21:00 and 07:00 it dims further. All of this is set by the template's dim fields.
+
+This dims the *picture*; a browser can't change the real backlight. On the Pi display the backlight
+itself needs a small helper on the Pi, which comes later.
+
+To try it without waiting, add these to the page address: `?idle=15` dims after 15 seconds, and
+`?demo=1` fakes a cat arriving or leaving every 30 seconds (`?demo=10` for every 10), e.g.
+`http://<unraid-host>:8000/?idle=15&demo=10`.
+
 ## Nginx Proxy Manager
 
 Point a proxy host at `<unraid-host>:8000`. Enable **Websockets Support** (needed for live video),
