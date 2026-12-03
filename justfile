@@ -28,6 +28,7 @@ dev-frontend:
 
 # Run all tests and checks
 check: lint test
+    cd frontend && npm test
     cd frontend && npm run check
     cd frontend && npm run build
 
