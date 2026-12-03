@@ -6,13 +6,27 @@ def _flag(name: str, default: bool = False) -> bool:
     return os.environ.get(name, str(int(default))).lower() in ("1", "true", "yes", "on")
 
 
+def _csv(name: str, default: str) -> tuple[str, ...]:
+    return tuple(p.strip() for p in os.environ.get(name, default).split(",") if p.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     # Run without Frigate/MQTT, using fake data.
     mock: bool
     frigate_url: str
+    frigate_user: str
+    frigate_password: str
+    frigate_verify_tls: bool
     mqtt_host: str
     mqtt_port: int
+    # Names of the cats, as Frigate reports them in sub_label.
+    cats: tuple[str, ...]
+    # Frigate object labels that count as a cat (add "dog" to test with dogs).
+    labels: tuple[str, ...]
+    # Frigate camera name for each side of the cat house.
+    cam_outside: str
+    cam_inside: str
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
@@ -23,9 +37,16 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             mock=_flag("KITTY_MOCK"),
-            frigate_url=os.environ.get("FRIGATE_URL", "http://frigate:5000"),
+            frigate_url=os.environ.get("FRIGATE_URL", "https://frigate:8971").rstrip("/"),
+            frigate_user=os.environ.get("FRIGATE_USER", ""),
+            frigate_password=os.environ.get("FRIGATE_PASSWORD", ""),
+            frigate_verify_tls=_flag("FRIGATE_VERIFY_TLS", False),
             mqtt_host=os.environ.get("MQTT_HOST", "mqtt"),
             mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
+            cats=_csv("KITTY_CATS", "Pete,Pedro"),
+            labels=_csv("KITTY_LABELS", "cat"),
+            cam_outside=os.environ.get("KITTY_CAM_OUTSIDE", ""),
+            cam_inside=os.environ.get("KITTY_CAM_INSIDE", ""),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
             version=os.environ.get("KITTY_VERSION", "dev"),
