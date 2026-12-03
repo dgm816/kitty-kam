@@ -52,6 +52,9 @@ class FrigateClient:
     async def version(self) -> str:
         return (await self.get("/api/version")).text.strip()
 
+    async def camera_names(self) -> list[str]:
+        return list((await self.get("/api/config")).json()["cameras"])
+
     async def events(self, after: float | None = None, limit: int = 100) -> list[dict]:
         params: dict = {"limit": limit}
         if after is not None:

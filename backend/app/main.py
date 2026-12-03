@@ -7,6 +7,7 @@ from fastapi import FastAPI, Query
 from fastapi.staticfiles import StaticFiles
 
 from . import mock
+from .cameras import check_cameras, warn_about_problems
 from .config import Settings
 from .frigate import FrigateClient
 from .live import router as live_router
@@ -57,6 +58,7 @@ def create_app(
             except Exception:
                 # Frigate being down at startup must not stop the app; MQTT fills in later.
                 log.exception("backfill from Frigate failed")
+            warn_about_problems(await check_cameras(settings, frigate))
         yield
         if mqtt_listener:
             mqtt_listener.stop()
@@ -75,7 +77,7 @@ def create_app(
         return {"status": "ok", "mock": settings.mock, "version": settings.version}
 
     @app.get("/api/status")
-    def status() -> dict:
+    async def status() -> dict:
         """Wiring diagnostics: is MQTT up, are events arriving."""
         return {
             "mock": settings.mock,
@@ -84,6 +86,7 @@ def create_app(
             "last_event_at": _iso(tracker.last_event_at),
             "sightings_stored": store.count(),
             "cats": list(settings.cats),
+            "cameras": await check_cameras(settings, frigate),
         }
 
     @app.get("/api/presence")
