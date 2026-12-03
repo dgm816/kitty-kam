@@ -1,0 +1,50 @@
+# Kitty Kam tasks. Run `just` to list them.
+
+# Docker host for `just deploy` (an SSH target). Override: UNRAID_HOST=root@tower just deploy
+unraid_host := env("UNRAID_HOST", "root@unraid")
+unraid_data := env("UNRAID_DATA", "/mnt/user/appdata/kitty-kam")
+version := `git rev-parse --short HEAD`
+
+default:
+    @just --list
+
+# Install all dependencies
+setup:
+    cd backend && uv sync
+    cd frontend && npm install
+
+# Run the backend in mock mode with auto-reload (port 8000)
+dev-backend:
+    cd backend && KITTY_MOCK=1 uv run uvicorn app.main:app --reload --host 0.0.0.0
+
+# Run the frontend dev server (port 5173, proxies /api); open it on the kiosk with --host
+dev-frontend:
+    cd frontend && npm run dev -- --host
+
+# Run all tests and checks
+check: test
+    cd frontend && npm run check
+    cd frontend && npm run build
+
+# Backend tests
+test:
+    cd backend && uv run pytest -q
+
+# Build and run the image locally on :8000
+docker-up:
+    KITTY_VERSION={{version}} docker compose up --build
+
+# Build on the Unraid host over SSH and (re)start the container
+deploy: check
+    DOCKER_HOST=ssh://{{unraid_host}} KITTY_VERSION={{version}} KITTY_DATA_HOST={{unraid_data}} \
+        docker compose up -d --build
+    @echo "deployed {{version}} to {{unraid_host}}"
+
+# Roll back to an image already built on the host: just rollback abc1234
+rollback tag:
+    DOCKER_HOST=ssh://{{unraid_host}} KITTY_VERSION={{tag}} KITTY_DATA_HOST={{unraid_data}} \
+        docker compose up -d --no-build
+
+# Tail container logs on the Unraid host
+logs:
+    DOCKER_HOST=ssh://{{unraid_host}} docker logs -f --tail 100 kitty-kam
