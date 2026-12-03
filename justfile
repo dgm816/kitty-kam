@@ -1,8 +1,13 @@
 # Kitty Kam tasks. Run `just` to list them.
 
-# Docker host for `just deploy` (an SSH target). Override: UNRAID_HOST=root@tower just deploy
-unraid_host := env("UNRAID_HOST", "root@<unraid-host>")
-unraid_data := env("UNRAID_DATA", "/mnt/user/appdata/kitty-kam")
+# Settings come from .env (gitignored): UNRAID_HOST, e.g. root@tower
+set dotenv-load
+
+# Dev instance on Unraid, separate from the GUI-managed production container.
+unraid_host := env("UNRAID_HOST")
+unraid_data := env("UNRAID_DATA", "/mnt/user/appdata/kitty-kam-dev")
+dev_name := "kitty-kam-dev"
+dev_port := "8001"
 version := `git rev-parse --short HEAD`
 
 default:
@@ -48,19 +53,17 @@ test:
 docker-up:
     KITTY_VERSION={{version}} docker compose up --build
 
-# Build on the Unraid host over SSH and (re)start the container
+# Build on the Unraid host over SSH and (re)start the dev instance (kitty-kam-dev, port 8001)
 deploy: check
-    # Create the appdata dir owned by the container user (99:100, nobody:users).
-    ssh {{unraid_host}} 'mkdir -p {{unraid_data}} && chown 99:100 {{unraid_data}}'
     DOCKER_HOST=ssh://{{unraid_host}} KITTY_VERSION={{version}} KITTY_DATA_HOST={{unraid_data}} \
-        docker compose up -d --build
-    @echo "deployed {{version}} to {{unraid_host}}"
+        KITTY_CONTAINER={{dev_name}} KITTY_PORT={{dev_port}} docker compose -p {{dev_name}} up -d --build
+    @echo "deployed {{version}} as {{dev_name}} on port {{dev_port}}"
 
-# Roll back to an image already built on the host: just rollback abc1234
+# Roll back the dev instance to an image already built on the host: just rollback abc1234
 rollback tag:
     DOCKER_HOST=ssh://{{unraid_host}} KITTY_VERSION={{tag}} KITTY_DATA_HOST={{unraid_data}} \
-        docker compose up -d --no-build
+        KITTY_CONTAINER={{dev_name}} KITTY_PORT={{dev_port}} docker compose -p {{dev_name}} up -d --no-build
 
-# Tail container logs on the Unraid host
+# Tail the dev instance's logs on the Unraid host
 logs:
-    DOCKER_HOST=ssh://{{unraid_host}} docker logs -f --tail 100 kitty-kam
+    DOCKER_HOST=ssh://{{unraid_host}} docker logs -f --tail 100 {{dev_name}}

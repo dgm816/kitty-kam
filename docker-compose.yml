@@ -1,3 +1,5 @@
+# For local runs (`just docker-up`) and the dev instance (`just deploy`).
+# Production on Unraid uses the template in unraid/ instead; see docs/DEPLOY.md.
 services:
   kitty-kam:
     build:
@@ -6,15 +8,16 @@ services:
         KITTY_VERSION: ${KITTY_VERSION:-dev}
     # Tagged per build so a bad deploy can be rolled back.
     image: kitty-kam:${KITTY_VERSION:-dev}
-    container_name: kitty-kam
+    container_name: ${KITTY_CONTAINER:-kitty-kam}
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${KITTY_PORT:-8000}:8000"
+    # Frigate, MQTT, cats and cameras all come from .env (see .env.example).
+    env_file:
+      - path: .env
+        required: false
     environment:
-      KITTY_MOCK: ${KITTY_MOCK:-1}   # set to 0 once Frigate/MQTT are wired up
-      FRIGATE_URL: "http://frigate:5000"
-      MQTT_HOST: "mqtt"
-      MQTT_PORT: "1883"
+      KITTY_MOCK: ${KITTY_MOCK:-1}
     volumes:
       # Host path; for remote deploys this must be a path on the Docker host.
       - ${KITTY_DATA_HOST:-./data}:/data
