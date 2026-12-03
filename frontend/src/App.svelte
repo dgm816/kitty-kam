@@ -1,8 +1,9 @@
 <script lang="ts">
   import { views, type ViewId } from './lib/nav';
-  import { getHealth } from './lib/api';
+  import { getHealth, getMe, logout, setUnauthorizedHandler, type Me } from './lib/api';
   import { watchForNewVersion } from './lib/version';
   import Live from './views/Live.svelte';
+  import Login from './views/Login.svelte';
   import WhosHome from './views/WhosHome.svelte';
   import Placeholder from './views/Placeholder.svelte';
 
@@ -19,6 +20,26 @@
   let mock = $state(false);
   let version = $state('');
 
+  // 'checking' until we know whether a login is needed; the app never flashes behind it.
+  let gate: 'checking' | 'login' | 'ok' = $state('checking');
+  let me: Me | null = $state(null);
+
+  async function checkAccess() {
+    try {
+      me = await getMe();
+      gate = me.authenticated ? 'ok' : 'login';
+    } catch {
+      gate = 'login'; // server unreachable: show the form, which reports errors itself
+    }
+  }
+  setUnauthorizedHandler(() => (gate = 'login'));
+  checkAccess();
+
+  async function signOut() {
+    await logout();
+    await checkAccess();
+  }
+
   getHealth()
     .then((h) => {
       mock = h.mock;
@@ -28,6 +49,9 @@
   watchForNewVersion();
 </script>
 
+{#if gate === 'login'}
+  <Login onsuccess={checkAccess} />
+{:else if gate === 'ok'}
 <div class="shell">
   <nav aria-label="Main">
     {#each views as v (v.id)}
@@ -50,8 +74,10 @@
       <Placeholder title="Stats" note="Arrival heatmap and counts go here." />
     {/if}
     {#if mock}<div class="mock">mock data</div>{/if}
+    {#if me?.via === 'session'}<button class="signout" onclick={signOut}>Log out</button>{/if}
   </main>
 </div>
+{/if}
 
 <style>
   .shell {
@@ -79,6 +105,12 @@
     position: absolute; top: 24px; right: 24px;
     padding: 4px 10px; border-radius: 999px;
     background: var(--accent); color: #000; font-size: 0.75rem; font-weight: 700;
+  }
+
+  .signout {
+    position: absolute; bottom: 12px; right: 16px; z-index: 1;
+    padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
+    background: rgb(0 0 0 / 0.55); color: var(--muted); font-size: 0.8rem;
   }
 
   /* Phone portrait: nav moves to the bottom. */

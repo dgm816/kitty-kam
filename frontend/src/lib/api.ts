@@ -4,12 +4,6 @@ export interface Health {
   version: string;
 }
 
-export async function getHealth(): Promise<Health> {
-  const res = await fetch('/api/health');
-  if (!res.ok) throw new Error(`health check failed: ${res.status}`);
-  return res.json();
-}
-
 export type CatState = 'inside' | 'outside' | 'unknown';
 
 export interface Presence {
@@ -20,8 +14,54 @@ export interface Presence {
   last_seen_where: 'inside' | 'outside' | null;
 }
 
+export interface Me {
+  required: boolean;
+  authenticated: boolean;
+  via: 'open' | 'lan' | 'session' | null;
+}
+
+// Called when the server says we need to log in (e.g. the session expired).
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(handler: () => void): void {
+  onUnauthorized = handler;
+}
+
+async function api(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(path, init);
+  if (res.status === 401 && path !== '/api/login') onUnauthorized();
+  return res;
+}
+
+export async function getHealth(): Promise<Health> {
+  const res = await fetch('/api/health'); // open to everyone; the version check relies on it
+  if (!res.ok) throw new Error(`health check failed: ${res.status}`);
+  return res.json();
+}
+
+export async function getMe(): Promise<Me> {
+  const res = await fetch('/api/me');
+  if (!res.ok) throw new Error(`me failed: ${res.status}`);
+  return res.json();
+}
+
+/** Returns an error message to show, or null on success. */
+export async function login(user: string, password: string): Promise<string | null> {
+  const res = await api('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user, password }),
+  });
+  if (res.ok) return null;
+  const body = await res.json().catch(() => ({}));
+  return body.detail ?? 'Could not log in.';
+}
+
+export async function logout(): Promise<void> {
+  await fetch('/api/logout', { method: 'POST' });
+}
+
 export async function getPresence(): Promise<Presence[]> {
-  const res = await fetch('/api/presence');
+  const res = await api('/api/presence');
   if (!res.ok) throw new Error(`presence failed: ${res.status}`);
   return res.json();
 }
