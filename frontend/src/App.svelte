@@ -9,7 +9,7 @@
   import Live from './views/Live.svelte';
   import Login from './views/Login.svelte';
   import WhosHome from './views/WhosHome.svelte';
-  import Placeholder from './views/Placeholder.svelte';
+  import Stats from './views/Stats.svelte';
 
   const fromHash = (): ViewId => {
     const id = location.hash.slice(1);
@@ -102,6 +102,7 @@
         <span class="text">{v.label}</span>
       </button>
     {/each}
+    {#if mock}<div class="demo">demo data</div>{/if}
     {#if version}<div class="version">v{version}</div>{/if}
   </nav>
 
@@ -113,9 +114,8 @@
     {:else if current === 'journal'}
       <Journal />
     {:else}
-      <Placeholder title="Stats" note="Arrival heatmap and counts go here." />
+      <Stats />
     {/if}
-    {#if mock}<div class="mock">mock data</div>{/if}
     {#if me?.via === 'session'}<button class="signout" onclick={signOut}>Log out</button>{/if}
   </main>
 </div>
@@ -139,15 +139,15 @@
     background: transparent; color: var(--muted); cursor: pointer;
   }
   nav button.active { background: var(--surface-2); color: var(--accent); }
+  .demo {
+    margin-top: auto; padding: 3px 8px; border-radius: 999px; text-align: center;
+    background: var(--accent); color: #000; font-size: 0.65rem; font-weight: 700;
+  }
+  .demo + .version { margin-top: 0; }
   .version { margin-top: auto; text-align: center; font-size: 0.65rem; color: var(--muted); opacity: 0.6; }
   .icon { font-size: 2rem; line-height: 1; }
   .text { font-size: 0.8rem; font-weight: 600; text-align: center; }
   main { position: relative; padding: 16px; min-width: 0; min-height: 0; }
-  .mock {
-    position: absolute; top: 24px; right: 24px;
-    padding: 4px 10px; border-radius: 999px;
-    background: var(--accent); color: #000; font-size: 0.75rem; font-weight: 700;
-  }
 
   .signout {
     position: absolute; bottom: 12px; right: 16px; z-index: 1;
@@ -166,6 +166,7 @@
     .version { display: none; }
     main { grid-row: 1; padding: 12px; }
     /* Top-right is where screens put their own controls (e.g. the journal's day arrows). */
-    .mock { top: auto; right: auto; bottom: 8px; left: 12px; }
+    nav { position: relative; }
+    .demo { position: absolute; top: -9px; left: 12px; margin: 0; padding: 2px 8px; }
   }
 </style>
