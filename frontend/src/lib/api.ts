@@ -77,3 +77,42 @@ export async function getSettings(): Promise<Settings> {
   if (!res.ok) throw new Error(`settings failed: ${res.status}`);
   return res.json();
 }
+
+export interface JournalEntry {
+  id: number;
+  at: string;
+  kind: string;
+  cat: string | null;
+  source: 'auto' | 'manual';
+}
+
+export interface JournalSummary {
+  cats: Record<string, { left: number; arrived: number; out_seconds: number }>;
+  manual: Record<string, number>;
+}
+
+export interface JournalData {
+  entries: JournalEntry[];
+  summary: JournalSummary;
+}
+
+export async function getJournal(start: Date, end: Date): Promise<JournalData> {
+  const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
+  const res = await api(`/api/journal?${query}`);
+  if (!res.ok) throw new Error(`journal failed: ${res.status}`);
+  return res.json();
+}
+
+export async function addJournalEntry(kind: string): Promise<JournalEntry> {
+  const res = await api('/api/journal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind }),
+  });
+  if (!res.ok) throw new Error(`add failed: ${res.status}`);
+  return res.json();
+}
+
+export async function deleteJournalEntry(id: number): Promise<void> {
+  await api(`/api/journal/${id}`, { method: 'DELETE' });
+}
