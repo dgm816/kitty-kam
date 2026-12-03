@@ -16,6 +16,8 @@ class Settings:
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
+    # Build identifier (git short SHA), shown in /api/health so the kiosk can auto-reload.
+    version: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -26,4 +28,5 @@ class Settings:
             mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
+            version=os.environ.get("KITTY_VERSION", "dev"),
         )

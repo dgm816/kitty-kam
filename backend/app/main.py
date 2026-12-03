@@ -13,7 +13,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "mock": settings.mock}
+        return {"status": "ok", "mock": settings.mock, "version": settings.version}
 
     # Registered last so /api routes take precedence.
     if Path(settings.static_dir).is_dir():
