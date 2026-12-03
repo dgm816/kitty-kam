@@ -22,9 +22,23 @@ dev-frontend:
     cd frontend && npm run dev -- --host
 
 # Run all tests and checks
-check: test
+check: lint test
     cd frontend && npm run check
     cd frontend && npm run build
+
+# Lint and check formatting
+lint:
+    cd backend && uv run ruff check .
+    cd backend && uv run ruff format --check .
+
+# Auto-fix lint issues and format the code
+fmt:
+    cd backend && uv run ruff check --fix .
+    cd backend && uv run ruff format .
+
+# Build the image, run it, and check it serves (needs Docker)
+smoke:
+    scripts/smoke.sh
 
 # Backend tests
 test:
