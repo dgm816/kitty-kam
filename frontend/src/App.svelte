@@ -5,6 +5,7 @@
   import { presence } from './lib/presence.svelte';
   import { watchForNewVersion } from './lib/version';
   import Ambient from './views/Ambient.svelte';
+  import Journal from './views/Journal.svelte';
   import Live from './views/Live.svelte';
   import Login from './views/Login.svelte';
   import WhosHome from './views/WhosHome.svelte';
@@ -110,7 +111,7 @@
     {:else if current === 'who'}
       <WhosHome />
     {:else if current === 'journal'}
-      <Placeholder title="Journal" note="Today's cat journal goes here." />
+      <Journal />
     {:else}
       <Placeholder title="Stats" note="Arrival heatmap and counts go here." />
     {/if}
@@ -164,5 +165,7 @@
     .text { font-size: 0.7rem; }
     .version { display: none; }
     main { grid-row: 1; padding: 12px; }
+    /* Top-right is where screens put their own controls (e.g. the journal's day arrows). */
+    .mock { top: auto; right: auto; bottom: 8px; left: 12px; }
   }
 </style>
