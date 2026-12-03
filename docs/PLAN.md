@@ -42,8 +42,8 @@ Frigate ──MQTT events──▶ backend (FastAPI) ──▶ SQLite
 3. ~~Ambient mode~~ (done: idle dimming, tap-to-wake, arrival toasts; real backlight control comes with the Pi)
 4. ~~Events and presence~~ (done)
 5. ~~Journal and quick actions~~ (done: automatic entries, one-tap entries with undo, daily summary)
-6. **Stats**: arrival/departure heatmap, per-cat counts (built on the journal's entries).
-7. **Polish**: arrival beeps with a mute toggle, photo of the day, per-cat photos on the Who's Home cards, push notifications.
+6. ~~Stats~~ (done: arrival/departure heatmap by weekday and hour, trips per day, busiest times, longest outing, table view)
+7. **Polish** (next): arrival beeps with a mute toggle, photo of the day, per-cat photos on the Who's Home cards, push notifications.
 8. **Pi kiosk**: boot to Chrome kiosk, backlight helper, wake/sleep.
 9. **Later**: temperature sensors via HA/MQTT.
 
