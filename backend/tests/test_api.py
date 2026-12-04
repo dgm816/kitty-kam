@@ -1,5 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import mock
@@ -42,3 +43,29 @@ def test_status_reports_wiring():
     assert status["cats"] == ["Pete", "Pedro"]
     assert status["mqtt_connected"] is None  # mock mode: no broker
     assert status["sightings_stored"] > 0
+
+
+@pytest.mark.parametrize("hour", [0, 1, 3, 9, 12, 18, 23])
+def test_the_mock_scene_is_consistent_whatever_time_of_day_it_is_seeded(hour, monkeypatch):
+    """Regression: seeded just after midnight, yesterday's evening used to contradict 'now'."""
+    import os
+    import time
+
+    from app.models import State
+    from app.presence import presence_all
+
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = "UTC"
+    time.tzset()
+    try:
+        now = datetime(2026, 12, 4, hour, 21, tzinfo=UTC)
+        store = Store(":memory:")
+        mock.seed(store, ("Pete", "Pedro"), now)
+        found = presence_all(("Pete", "Pedro"), store.since(now - timedelta(days=40)), now)
+    finally:
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
+    assert {p.cat: p.state for p in found} == {"Pete": State.HERE, "Pedro": State.AWAY}

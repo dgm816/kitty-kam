@@ -21,10 +21,19 @@ def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> 
     # Local time, so "out at 7 AM" reads as 7 AM on the screen. (Set TZ on the container for yours.)
     now = now.astimezone()
 
+    # The "right now" scene below owns the time after these cutoffs. History that would run into
+    # it (say, yesterday evening's sleep when it is just past midnight) is trimmed, or it would
+    # contradict the scene: a cat that wandered off an hour ago also asleep in the cat house.
+    cutoff = {cat: now - timedelta(hours=2 if i == 0 else 9) for i, cat in enumerate(cats)}
+
     def add(cat: str, where: Where, start: datetime, end: datetime, active: bool = False) -> None:
         nonlocal n
         n += 1
         store.upsert(Sighting(cat, where, end, active, f"mock-{n}", start))
+
+    def add_history(cat: str, where: Where, start: datetime, end: datetime) -> None:
+        if start < cutoff[cat]:
+            add(cat, where, start, min(end, cutoff[cat]))
 
     for i, cat in enumerate(cats):
         # Days (counted back from today) this cat is away entirely, if any.
@@ -46,29 +55,29 @@ def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> 
                 back = 600 + rng.randint(0, 120)
             else:
                 # Asleep in the cat house, with a gap where the cat blocks the camera.
-                add(cat, IN, at(0), at(180))
-                add(cat, IN, at(225), at(wake))
-                add(cat, OUT, at(wake + 5), at(wake + 7))  # steps out and wanders off
+                add_history(cat, IN, at(0), at(180))
+                add_history(cat, IN, at(225), at(wake))
+                add_history(cat, OUT, at(wake + 5), at(wake + 7))  # steps out and wanders off
                 back = wake + 7 + rng.randint(120, 210)
-            add(cat, OUT, at(back), at(back + 2))
+            add_history(cat, OUT, at(back), at(back + 2))
             settle = back + 4
 
             def nap(until: float, settle: int = settle, at=at, cat: str = cat) -> None:
-                add(cat, IN, at(settle), at(min(settle + 100, until)))
+                add_history(cat, IN, at(settle), at(min(settle + 100, until)))
                 if settle + 140 < until:  # blocked-camera gap, then more napping
-                    add(cat, IN, at(settle + 140), at(until))
+                    add_history(cat, IN, at(settle + 140), at(until))
 
             if leaving:
                 nap(1077)
-                add(cat, OUT, at(1080), at(1082))  # last seen leaving; gone for two days
+                add_history(cat, OUT, at(1080), at(1082))  # last seen leaving; gone for two days
                 continue
             if rng.random() > 1 / 6:  # evening outing (skipped about one day in six)
                 leave = 1020 + rng.randint(0, 60)
                 nap(leave - 3)
-                add(cat, OUT, at(leave), at(leave + 2))
+                add_history(cat, OUT, at(leave), at(leave + 2))
                 home = leave + 2 + rng.randint(90, 150)
-                add(cat, OUT, at(home), at(home + 2))
-                add(cat, IN, at(home + 4), at(1439))
+                add_history(cat, OUT, at(home), at(home + 2))
+                add_history(cat, IN, at(home + 4), at(1439))
             else:
                 nap(1439)
 
