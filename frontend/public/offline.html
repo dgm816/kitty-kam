@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d12" />
+    <title>Kitty Kam</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid; place-content: center; gap: 18px; padding: 24px; text-align: center;
+        background: #0b0d12; color: #e9ecf3; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      .paw { font-size: 4rem; line-height: 1; }
+      h1 { margin: 0; font-size: 1.6rem; }
+      p { margin: 0; color: #8b93a7; }
+      button {
+        min-height: 56px; padding: 0 32px; border: 0; border-radius: 14px;
+        background: #ffb454; color: #000; font: inherit; font-weight: 700; font-size: 1.1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="paw">🐾</div>
+    <h1>Can't reach Kitty Kam</h1>
+    <p>Check your connection. We'll keep trying.</p>
+    <button onclick="location.reload()">Try again</button>
+    <script>
+      // Keep checking; the moment the server answers, go back to the app.
+      setInterval(() => {
+        fetch('/api/health', { cache: 'no-store' })
+          .then((r) => r.ok && location.reload())
+          .catch(() => {});
+      }, 5000);
+    </script>
+  </body>
+</html>

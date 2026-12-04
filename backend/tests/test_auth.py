@@ -173,3 +173,19 @@ def test_session_key_is_stored_so_logins_survive_a_restart(tmp_path):
     token = Auth(settings).make_token()
     assert Auth(settings)._verify(token)  # a new instance (restart) reads the same key
     assert oct((tmp_path / "secret.key").stat().st_mode & 0o777) == "0o600"
+
+
+def test_the_app_installs_from_the_login_page_because_pwa_files_need_no_login(tmp_path):
+    # Browsers fetch the manifest and service worker without credentials, and "install" must work
+    # before anyone has signed in. They are static files, outside the guarded /api.
+    (tmp_path / "index.html").write_text("<title>Kitty Kam</title>")
+    (tmp_path / "manifest.webmanifest").write_text('{"name": "Kitty Kam"}')
+    (tmp_path / "sw.js").write_text("// worker")
+    (tmp_path / "icon-192.png").write_bytes(b"\x89PNG")
+    client = client_at(REMOTE, static_dir=str(tmp_path))
+    assert client.get("/api/presence").status_code == 401  # the data is still locked
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    assert client.get("/sw.js").status_code == 200
+    assert client.get("/icon-192.png").status_code == 200
