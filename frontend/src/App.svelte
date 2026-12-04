@@ -69,14 +69,14 @@
 
     const stopListening = presence.onChange(({ cat, state }) => {
       ambient.wakeForEvent();
-      ambient.showToast(state === 'inside' ? '🏠' : '🌳', state === 'inside' ? `${cat} is home!` : `${cat} went outside`);
+      ambient.showToast(state === 'back' ? '🏠' : '🌳', state === 'back' ? `${cat} is back!` : `${cat} wandered off`);
     });
 
     let demo: ReturnType<typeof setInterval> | undefined;
     if (demoEvery > 0) {
       let comingHome = true;
       demo = setInterval(() => {
-        presence.emit({ cat: presence.cats[0]?.cat ?? 'Pete', state: comingHome ? 'inside' : 'outside' });
+        presence.emit({ cat: presence.cats[0]?.cat ?? 'Pete', state: comingHome ? 'back' : 'away' });
         comingHome = !comingHome;
       }, demoEvery * 1000);
     }

@@ -4,8 +4,10 @@ const POLL_MS = 5000;
 
 export interface PresenceChange {
   cat: string;
-  state: 'inside' | 'outside';
+  state: 'back' | 'away';
 }
+
+const isHome = (state: CatState) => state === 'here' || state === 'resting' || state === 'nearby';
 
 /**
  * One shared poll of /api/presence for the whole app. Screens read `cats`;
@@ -56,15 +58,15 @@ class PresenceStore {
     for (const listener of this.#listeners) listener(change);
   }
 
-  // Only real transitions count: the first poll just records the starting state, and
-  // fading to "unknown" (nobody saw them lately) isn't an arrival or departure.
+  // Only a cat coming back or wandering off counts. The first poll just records the starting
+  // state, a cat's very first sighting isn't an arrival, and here <-> napping isn't news.
   #detect(next: Presence[]): void {
     for (const p of next) {
       const before = this.#last.get(p.cat);
       this.#last.set(p.cat, p.state);
-      if (before !== undefined && before !== p.state && p.state !== 'unknown') {
-        this.emit({ cat: p.cat, state: p.state });
-      }
+      if (before === undefined || before === 'unknown') continue;
+      if (!isHome(before) && isHome(p.state)) this.emit({ cat: p.cat, state: 'back' });
+      else if (isHome(before) && p.state === 'away') this.emit({ cat: p.cat, state: 'away' });
     }
   }
 }

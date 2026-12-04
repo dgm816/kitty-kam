@@ -4,12 +4,13 @@ export interface Health {
   version: string;
 }
 
-export type CatState = 'inside' | 'outside' | 'unknown';
+/** here: in view now. resting: out of view, last seen inside (napping). nearby: just left view outside. */
+export type CatState = 'here' | 'resting' | 'nearby' | 'away' | 'unknown';
 
 export interface Presence {
   cat: string;
   state: CatState;
-  confidence: number;
+  since: string | null;
   last_seen: string | null;
   last_seen_where: 'inside' | 'outside' | null;
 }
@@ -87,7 +88,7 @@ export interface JournalEntry {
 }
 
 export interface JournalSummary {
-  cats: Record<string, { left: number; arrived: number; out_seconds: number }>;
+  cats: Record<string, { left: number; arrived: number; home_seconds: number; away_seconds: number }>;
   manual: Record<string, number>;
 }
 
@@ -123,9 +124,19 @@ export interface Trip {
   cat: string;
 }
 
+/** One unbroken stretch at home (watched or napping out of view). */
+export interface Stay {
+  cat: string;
+  start: string;
+  end: string;
+  seen_seconds: number;
+  ongoing: boolean;
+}
+
 export interface TripsData {
   trips: Trip[];
-  first_at: string | null;
+  stays: Stay[];
+  known_from: Record<string, string | null>;
 }
 
 export async function getTrips(start: Date, end: Date): Promise<TripsData> {

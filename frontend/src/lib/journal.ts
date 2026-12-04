@@ -10,8 +10,8 @@ export const QUICK = [
 ] as const;
 
 const AUTO = {
-  arrived: { icon: '🏠', verb: 'came home' },
-  left: { icon: '🌳', verb: 'went outside' },
+  arrived: { icon: '🏠', verb: 'is back' },
+  left: { icon: '🌳', verb: 'wandered off' },
 } as const;
 
 /** Icon and wording for one journal line. */
@@ -43,12 +43,16 @@ export function dayTitle(daysAgo: number, now: Date): string {
   return start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
-/** "under a minute", "45 min", "2 h", "2 h 10 min". */
+/** "under a minute", "45 min", "2 h", "2 h 10 min", "2 d 4 h". */
 export function duration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 1) return 'under a minute';
   if (minutes < 60) return `${minutes} min`;
   const h = Math.floor(minutes / 60);
+  if (h >= 24) {
+    const days = Math.floor(h / 24);
+    return h % 24 ? `${days} d ${h % 24} h` : `${days} d`;
+  }
   const rest = minutes % 60;
   return rest ? `${h} h ${rest} min` : `${h} h`;
 }

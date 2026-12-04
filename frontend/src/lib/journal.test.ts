@@ -5,9 +5,9 @@ import { QUICK, dayRange, dayTitle, describeEntry, duration } from './journal.ts
 test('automatic entries read like a sentence about the cat', () => {
   assert.deepEqual(describeEntry({ kind: 'arrived', cat: 'Pete', source: 'auto' }), {
     icon: '🏠',
-    text: 'Pete came home',
+    text: 'Pete is back',
   });
-  assert.equal(describeEntry({ kind: 'left', cat: 'Pedro', source: 'auto' }).text, 'Pedro went outside');
+  assert.equal(describeEntry({ kind: 'left', cat: 'Pedro', source: 'auto' }).text, 'Pedro wandered off');
 });
 
 test('tapped entries use the button wording, with the cat if one was given', () => {
@@ -46,4 +46,8 @@ test('durations are friendly', () => {
   assert.equal(duration(45 * 60), '45 min');
   assert.equal(duration(2 * 3600), '2 h');
   assert.equal(duration(2 * 3600 + 10 * 60), '2 h 10 min');
+  assert.equal(duration(23 * 3600 + 59 * 60), '23 h 59 min');
+  assert.equal(duration(26 * 3600), '1 d 2 h'); // long absences read in days
+  assert.equal(duration(2 * 86400), '2 d');
+  assert.equal(duration(66 * 3600), '2 d 18 h');
 });

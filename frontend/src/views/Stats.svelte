@@ -3,13 +3,14 @@
   import { dayRange, duration } from '../lib/journal';
   import { presence } from '../lib/presence.svelte';
   import {
-    WEEKDAYS, activeDays, binOf, formatHour, heatmap, hourSpan, maxCell, oneDecimal, outings,
-    peakHour, perDay, type Kind,
+    WEEKDAYS, binOf, formatHour, heatmap, homeByDay, hourSpan, maxCell, outings, peakHour,
+    shareHome, type Kind,
   } from '../lib/stats';
 
   const RANGES = [7, 30, 90] as const;
   const REFRESH_MS = 60_000;
   const MIN_FOR_PEAK = 3; // a "busiest time" needs a few trips behind it
+  const DAY = 86_400;
 
   let days = $state<number>(30);
   let cat = $state<string | null>(null);
@@ -47,46 +48,45 @@
   });
 
   const catNames = $derived(
-    presence.cats.length ? presence.cats.map((p) => p.cat) : [...new Set((data?.trips ?? []).map((t) => t.cat))],
+    presence.cats.length ? presence.cats.map((p) => p.cat) : Object.keys(data?.known_from ?? {}),
   );
+  const chosen = $derived(cat ? [cat] : catNames);
   const trips = $derived((data?.trips ?? []).filter((t) => !cat || t.cat === cat));
+  const stays = $derived((data?.stays ?? []).filter((s) => !cat || s.cat === cat));
   const now = $derived(presence.now);
   const subject = $derived(cat ?? 'the cats');
+  const plural = $derived(cat === null);
+
+  // Time with us per day, and what share of the time we could tell that they were home.
+  const daily = $derived(homeByDay(stays, data?.known_from ?? {}, chosen, days, now));
+  const share = $derived(shareHome(daily));
+  const done = $derived(outings(trips));
+  const longest = $derived(done.reduce<(typeof done)[number] | null>((a, o) => (!a || o.seconds > a.seconds ? o : a), null));
+  const wanders = $derived(peakHour(heatmap(trips, 'left')));
 
   const grid = $derived(heatmap(trips, kind));
   const top = $derived(maxCell(grid));
-  const bars = $derived(perDay(trips, 'left', days, now));
-  const barMax = $derived(Math.max(1, ...bars.map((b) => b.count)));
-
-  const rangeStart = $derived(dayRange(days - 1, now).start);
-  const span = $derived(activeDays(rangeStart, data?.first_at ? new Date(data.first_at) : null, now));
-  const departures = $derived(trips.filter((t) => t.kind === 'left').length);
-  // Averages are per cat, so "Both" isn't just the two cats added together.
-  const perCat = $derived(cat ? 1 : Math.max(1, catNames.length));
-  const done = $derived(outings(trips));
-  const longest = $derived(done.reduce<(typeof done)[number] | null>((a, o) => (!a || o.seconds > a.seconds ? o : a), null));
-  const goesOut = $derived(peakHour(heatmap(trips, 'left')));
-  const comesHome = $derived(peakHour(heatmap(trips, 'arrived')));
-
-  const verb = $derived(kind === 'left' ? 'went outside' : 'came home');
+  const verb = $derived(kind === 'left' ? 'wandered off' : 'came back');
   const heading = $derived(
-    kind === 'left' ? `When ${subject === 'the cats' ? 'they go' : `${subject} goes`} outside`
-                    : `When ${subject === 'the cats' ? 'they come' : `${subject} comes`} home`,
+    kind === 'left'
+      ? `When ${plural ? 'they wander' : `${subject} wanders`} off`
+      : `When ${plural ? 'they come' : `${subject} comes`} back`,
   );
   const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
+  const dayName = (d: Date) => d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 
   const readout = $derived(
     picked
       ? `${WEEKDAYS[picked.row]}s, ${hourSpan(picked.hour)}: ${subject} ${verb} ${times(grid[picked.row][picked.hour])}`
       : 'Tap a square for details.',
   );
-  const barReadout = $derived(
-    pickedDay === null
-      ? 'Tap a bar for details.'
-      : `${bars[pickedDay].day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}: ` +
-        `${bars[pickedDay].count} ${bars[pickedDay].count === 1 ? 'trip' : 'trips'}` +
-        (pickedDay === bars.length - 1 ? ' so far' : ''),
-  );
+  function dayText(i: number): string {
+    const d = daily[i];
+    if (d.covered === 0) return `${dayName(d.day)}: nothing recorded yet`;
+    const away = d.away >= 60 ? ` \u00b7 away ${duration(d.away)}` : '';
+    return `${dayName(d.day)}: ${duration(d.home)} with us${away}${i === daily.length - 1 ? ' so far' : ''}`;
+  }
+  const barReadout = $derived(pickedDay === null ? 'Tap a bar for details.' : dayText(pickedDay));
 
   // Table twin of the heatmap: only the busy slots, busiest first.
   const slots = $derived(
@@ -139,21 +139,21 @@
       {/each}
     </div>
     <div class="seg" role="group" aria-label="What to show">
-      <button aria-pressed={kind === 'left'} class:on={kind === 'left'} onclick={() => { kind = 'left'; picked = null; }}>Going out</button>
-      <button aria-pressed={kind === 'arrived'} class:on={kind === 'arrived'} onclick={() => { kind = 'arrived'; picked = null; }}>Coming home</button>
+      <button aria-pressed={kind === 'left'} class:on={kind === 'left'} onclick={() => { kind = 'left'; picked = null; }}>Wandering off</button>
+      <button aria-pressed={kind === 'arrived'} class:on={kind === 'arrived'} onclick={() => { kind = 'arrived'; picked = null; }}>Coming back</button>
     </div>
     <button class="table-toggle" aria-pressed={asTable} class:on={asTable} onclick={() => (asTable = !asTable)}>Table view</button>
   </div>
 
-  {#if data && trips.length === 0}
-    <p class="empty">No trips recorded yet. This fills in as {subject} come{subject === 'the cats' ? '' : 's'} and go{subject === 'the cats' ? '' : 'es'}.</p>
+  {#if data && share === null && trips.length === 0}
+    <p class="empty">Nothing to show yet. This fills in as {subject} {plural ? 'are' : 'is'} seen on the cameras.</p>
   {:else if data}
     <div class="tiles">
-      <div class="tile"><span class="label">Trips outside per day</span><span class="value">{oneDecimal(departures / span / perCat)}</span>{#if perCat > 1}<span class="sub">average per cat</span>{/if}</div>
-      <div class="tile"><span class="label">Time outside per day</span><span class="value">{done.length ? duration(done.reduce((a, o) => a + o.seconds, 0) / span / perCat) : '—'}</span></div>
-      <div class="tile"><span class="label">Busiest time to go out</span><span class="value">{goesOut && goesOut.count >= MIN_FOR_PEAK ? `around ${formatHour(goesOut.hour)}` : '—'}</span></div>
-      <div class="tile"><span class="label">Busiest time to come home</span><span class="value">{comesHome && comesHome.count >= MIN_FOR_PEAK ? `around ${formatHour(comesHome.hour)}` : '—'}</span></div>
-      <div class="tile"><span class="label">Longest outing</span><span class="value">{longest ? duration(longest.seconds) : '—'}</span>{#if longest}<span class="sub">{cat ? '' : `${longest.cat}, `}{longest.start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>{/if}</div>
+      <div class="tile"><span class="label">With us</span><span class="value">{share === null ? '\u2014' : `${Math.round(share * 100)}%`}</span><span class="sub">of the time we could tell</span></div>
+      <div class="tile"><span class="label">Time with us per day</span><span class="value">{share === null ? '\u2014' : duration(share * DAY)}</span>{#if plural}<span class="sub">average per cat</span>{/if}</div>
+      <div class="tile"><span class="label">Time away per day</span><span class="value">{share === null ? '\u2014' : duration((1 - share) * DAY)}</span>{#if plural}<span class="sub">average per cat</span>{/if}</div>
+      <div class="tile"><span class="label">Longest time away</span><span class="value">{longest ? duration(longest.seconds) : '\u2014'}</span>{#if longest}<span class="sub">{cat ? '' : `${longest.cat}, `}{longest.start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>{/if}</div>
+      <div class="tile"><span class="label">Busiest time to wander off</span><span class="value">{wanders && wanders.count >= MIN_FOR_PEAK ? `around ${formatHour(wanders.hour)}` : '\u2014'}</span></div>
     </div>
 
     <div class="card">
@@ -205,37 +205,37 @@
     </div>
 
     <div class="card">
-      <h2>Trips outside per day</h2>
+      <h2>Time with us per day</h2>
       {#if asTable}
         <div class="tablewrap">
           <table>
-            <caption>Departures per day, newest first</caption>
-            <thead><tr><th>Day</th><th>Trips</th></tr></thead>
+            <caption>Time with us and away each day, newest first</caption>
+            <thead><tr><th>Day</th><th>With us</th><th>Away</th></tr></thead>
             <tbody>
-              {#each [...bars].reverse() as b (b.day.getTime())}
-                <tr><td>{b.day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</td><td>{b.count}</td></tr>
+              {#each [...daily].reverse() as d (d.day.getTime())}
+                <tr><td>{dayName(d.day)}</td><td>{d.covered ? duration(d.home) : '\u2014'}</td><td>{d.covered ? duration(d.away) : '\u2014'}</td></tr>
               {/each}
             </tbody>
           </table>
         </div>
       {:else}
         <div class="chart">
-          <div class="yaxis" aria-hidden="true"><span>{barMax}</span><span>0</span></div>
+          <div class="yaxis" aria-hidden="true"><span>24 h</span><span>0</span></div>
           <div class="plot">
-            {#each bars as b, i (b.day.getTime())}
+            {#each daily as d, i (d.day.getTime())}
               <button
                 class="slot" class:on={pickedDay === i}
-                aria-label={`${barLabel(b.day)}: ${b.count} ${b.count === 1 ? 'trip' : 'trips'}`}
+                aria-label={dayText(i)}
                 onpointerenter={(e) => e.pointerType === 'mouse' && (pickedDay = i)}
                 onfocus={() => (pickedDay = i)}
                 onclick={() => (pickedDay = i)}
               >
-                <span class="bar" style:height={`${(b.count / barMax) * 100}%`}></span>
+                <span class="bar" style:height={`${(d.home / DAY) * 100}%`}></span>
               </button>
             {/each}
           </div>
           <div class="xaxis" aria-hidden="true">
-            <span>{barLabel(bars[0].day)}</span><span>{barLabel(bars[bars.length - 1].day)}</span>
+            <span>{barLabel(daily[0].day)}</span><span>{barLabel(daily[daily.length - 1].day)}</span>
           </div>
         </div>
         <p class="readout" aria-live="polite">{barReadout}</p>

@@ -1,4 +1,4 @@
-import type { Trip } from './api';
+import type { Stay, Trip } from './api';
 
 export type Kind = 'left' | 'arrived';
 
@@ -42,7 +42,7 @@ export interface Outing {
   seconds: number;
 }
 
-/** Completed outings: each departure paired with the same cat's next arrival. */
+/** Completed absences: each departure paired with the same cat's next arrival. */
 export function outings(trips: Trip[]): Outing[] {
   const result: Outing[] = [];
   const cats = new Set(trips.map((t) => t.cat));
@@ -64,31 +64,59 @@ export function outings(trips: Trip[]): Outing[] {
   return result;
 }
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const ms = (iso: string) => new Date(iso).getTime();
+const overlap = (aStart: number, aEnd: number, bStart: number, bEnd: number) =>
+  Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart)) / 1000;
 
-/** One entry per local day, oldest first, ending today, with that day's count of `kind`. */
-export function perDay(trips: Trip[], kind: Kind, days: number, now: Date): { day: Date; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const trip of trips) {
-    if (trip.kind !== kind) continue;
-    const key = dayKey(new Date(trip.at));
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return Array.from({ length: days }, (_, i) => {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i));
-    return { day, count: counts.get(dayKey(day)) ?? 0 };
-  });
+export interface DayHome {
+  day: Date;
+  /** Seconds with us, away, and the time we can speak about (after the first sighting, up to now). */
+  home: number;
+  away: number;
+  covered: number;
 }
 
 /**
- * How many days to average over: the days in the range, but never counting days before the
- * very first recorded trip, so a new install isn't diluted by weeks of nothing.
+ * Time with us and away for each local day, oldest first, ending today. For several cats it is
+ * the per-cat average over the cats we have data for that day. A day before we ever saw a cat
+ * has `covered: 0`: unknown, neither home nor away.
  */
-export function activeDays(rangeStart: Date, firstAt: Date | null, now: Date): number {
-  const from = firstAt && firstAt > rangeStart ? firstAt : rangeStart;
-  const span = (startOfDay(now).getTime() - startOfDay(from).getTime()) / 86_400_000;
-  return Math.max(1, Math.round(span) + 1);
+export function homeByDay(
+  stays: Stay[],
+  knownFrom: Record<string, string | null>,
+  cats: string[],
+  days: number,
+  now: Date,
+): DayHome[] {
+  return Array.from({ length: days }, (_, i) => {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i));
+    const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const [from, to] = [day.getTime(), Math.min(next.getTime(), now.getTime())];
+    let [home, away, covered, counted] = [0, 0, 0, 0];
+    for (const cat of cats) {
+      const known = knownFrom[cat];
+      if (!known) continue;
+      const seconds = overlap(ms(known), now.getTime(), day.getTime(), next.getTime());
+      if (seconds <= 0) continue;
+      const atHome = stays
+        .filter((s) => s.cat === cat)
+        .reduce((sum, s) => sum + overlap(ms(s.start), ms(s.end), from, to), 0);
+      home += atHome;
+      away += Math.max(0, seconds - atHome);
+      covered += seconds;
+      counted++;
+    }
+    return counted
+      ? { day, home: home / counted, away: away / counted, covered: covered / counted }
+      : { day, home: 0, away: 0, covered: 0 };
+  });
+}
+
+/** The share (0 to 1) of the time we could tell that the cats were with us; null if we know nothing yet. */
+export function shareHome(days: DayHome[]): number | null {
+  const covered = days.reduce((sum, d) => sum + d.covered, 0);
+  if (covered <= 0) return null;
+  return Math.min(1, days.reduce((sum, d) => sum + d.home, 0) / covered);
 }
 
 /** "8 AM", "12 PM", "12 AM". */
@@ -102,9 +130,4 @@ export function hourSpan(hour: number): string {
   const a = formatHour(hour);
   const b = formatHour((hour + 1) % 24);
   return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`;
-}
-
-/** Average to one decimal, without a trailing ".0": 2, 2.5, 0.3. */
-export function oneDecimal(n: number): string {
-  return (Math.round(n * 10) / 10).toString();
 }

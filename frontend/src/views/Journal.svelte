@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     addJournalEntry, deleteJournalEntry, getJournal, type JournalData, type JournalEntry,
+    type JournalSummary,
   } from '../lib/api';
   import { QUICK, dayRange, dayTitle, describeEntry, duration } from '../lib/journal';
   import { presence } from '../lib/presence.svelte';
@@ -66,10 +67,19 @@
   const time = (e: JournalEntry) =>
     new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-  function tripsText(cat: { left: number; out_seconds: number }): string {
-    if (cat.left === 0) return 'No trips outside';
-    const trips = `${cat.left} ${cat.left === 1 ? 'trip' : 'trips'} outside`;
-    return cat.out_seconds > 0 ? `${trips} · ${duration(cat.out_seconds)}` : trips;
+  type CatDay = JournalSummary['cats'][string];
+
+  function withUs(cat: CatDay): string {
+    return cat.home_seconds + cat.away_seconds === 0
+      ? 'Nothing to report yet'
+      : `With us ${duration(cat.home_seconds)}`;
+  }
+
+  function awayLine(cat: CatDay): string {
+    const parts: string[] = [];
+    if (cat.away_seconds >= 60) parts.push(`away ${duration(cat.away_seconds)}`);
+    if (cat.left) parts.push(`wandered off ${cat.left === 1 ? 'once' : `${cat.left} times`}`);
+    return parts.join(' \u00b7 ');
   }
 </script>
 
@@ -96,7 +106,8 @@
       {#each Object.entries(data?.summary.cats ?? {}) as [name, cat] (name)}
         <div class="cat">
           <strong>{name}</strong>
-          <span>{tripsText(cat)}</span>
+          <span>{withUs(cat)}</span>
+          {#if awayLine(cat)}<span>{awayLine(cat)}</span>{/if}
         </div>
       {/each}
       {#if Object.keys(data?.summary.manual ?? {}).length}

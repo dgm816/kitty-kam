@@ -44,7 +44,9 @@
     box-shadow: 0 0 48px color-mix(in srgb, var(--tone) 14%, transparent);
   }
   .card.home { --tone: var(--home); }
+  .card.nap { --tone: color-mix(in srgb, var(--home) 65%, var(--muted)); }
   .card.out { --tone: var(--accent); }
+  .card.away { --tone: #8e99c4; }
 
   .avatar {
     position: relative; display: grid; place-content: center;
