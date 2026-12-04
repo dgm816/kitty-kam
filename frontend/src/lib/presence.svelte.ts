@@ -7,7 +7,7 @@ export interface PresenceChange {
   state: 'back' | 'away';
 }
 
-const isHome = (state: CatState) => state === 'here' || state === 'resting' || state === 'nearby';
+const isHome = (state: CatState) => state === 'here' || state === 'out_of_view';
 
 /**
  * One shared poll of /api/presence for the whole app. Screens read `cats`;
@@ -59,7 +59,7 @@ class PresenceStore {
   }
 
   // Only a cat coming back or wandering off counts. The first poll just records the starting
-  // state, a cat's very first sighting isn't an arrival, and here <-> napping isn't news.
+  // state, a cat's very first sighting isn't an arrival, and here <-> out of view isn't news.
   #detect(next: Presence[]): void {
     for (const p of next) {
       const before = this.#last.get(p.cat);

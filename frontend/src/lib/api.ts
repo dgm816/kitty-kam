@@ -4,8 +4,8 @@ export interface Health {
   version: string;
 }
 
-/** here: in view now. resting: out of view, last seen inside (napping). nearby: just left view outside. */
-export type CatState = 'here' | 'resting' | 'nearby' | 'away' | 'unknown';
+/** here: in view now. out_of_view: not in view, but seen within the gap, so it still counts as here. */
+export type CatState = 'here' | 'out_of_view' | 'away' | 'unknown';
 
 export interface Presence {
   cat: string;
@@ -124,7 +124,7 @@ export interface Trip {
   cat: string;
 }
 
-/** One unbroken stretch at home (watched or napping out of view). */
+/** One unbroken stretch at home: in view, or out of view for less than the gap. */
 export interface Stay {
   cat: string;
   start: string;
