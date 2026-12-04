@@ -45,6 +45,27 @@ Set **Login password** in the template (and optionally the user, default `kitty`
 and re-add it from the updated template, or edit it and use **Add another Path, Port, Variable,
 Label or Device** to add `KITTY_PASSWORD` (and `KITTY_USER` if you want a different user).
 
+## Home and away
+
+A cat is **home while either camera can see it**, so being outside the cat house but in view still
+counts. The headline number is how long the cats are with us.
+
+Cats are not always in view, so the gaps between sightings are judged by where the cat was last seen:
+
+- **Last seen inside the cat house:** it is probably napping out of view (or pressed against the
+  lens), so it counts as home, for up to **Nap limit** (24 hours). It can only leave through the
+  door, and the outside camera watches that.
+- **Last seen outside:** it has probably wandered off. It counts as home for the **Away grace**
+  (10 minutes), then it is away, counted from the moment it was last seen.
+
+Who's Home shows *here* (in view now), *probably napping*, *nearby* or *away for 2 days*. Time before a
+cat was first seen is left out of the stats rather than counted as away. If the door is not in view of
+the outside camera, shorten the nap limit so a cat that slipped out unseen doesn't count as home for a day.
+
+Frigate only keeps events in its own database when **snapshots or recording** are on. With detection
+alone the app still gets every event live over MQTT, but its startup backfill finds nothing, so anything
+that happened while the app was down is missed.
+
 ## Ambient mode (dimming)
 
 After a few idle minutes the screen fades down, returns to the live view and shows a quiet clock.
