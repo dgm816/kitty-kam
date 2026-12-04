@@ -143,17 +143,22 @@ def test_live_events_become_journal_entries_start_to_finish():
             for e in client.get("/api/journal", params=today_range()).json()["entries"]
         ]
 
-    send("end", "e1", "cam_in", "Pete", 180)  # naps in the cat house
-    assert journal() == []  # a cat that is only ever home makes no entries
+    send("end", "e1", "cam_in", "Pete", 180)  # seen in the cat house, then not for a long while
+    assert journal() == [("left", "Pete")]  # the gap ran out: the stay is over
     send("new", "e2", "cam_out", None, 120)  # something outside, not yet identified
-    assert journal() == []
+    assert journal() == [("left", "Pete")]
     send("update", "e2", "cam_out", "Pete", 120)  # ...now Frigate says it's Pete
-    assert journal() == [("left", "Pete")]  # walked out and never came back (yet)
+    assert journal() == [("left", "Pete"), ("arrived", "Pete"), ("left", "Pete")]
     send("new", "e3", "cam_in", "Pete", 5, end=False)  # and he is back, in view right now
-    assert journal() == [("left", "Pete"), ("arrived", "Pete")]
+    assert journal() == [
+        ("left", "Pete"),
+        ("arrived", "Pete"),
+        ("left", "Pete"),
+        ("arrived", "Pete"),
+    ]
 
     send("update", "e2", "cam_out", None, 120)  # Frigate un-names the outside event
-    assert journal() == []  # without it he simply napped: the departure goes away too
+    assert journal() == [("left", "Pete"), ("arrived", "Pete")]  # its trip out and back goes away
 
 
 def test_ingesting_in_any_order_gives_the_same_journal():

@@ -12,8 +12,7 @@ class Where(StrEnum):
 
 class State(StrEnum):
     HERE = "here"  # in view right now
-    RESTING = "resting"  # out of view, but last seen in the cat house: probably napping
-    NEARBY = "nearby"  # just out of view outside; still counts as home for a few minutes
+    OUT_OF_VIEW = "out_of_view"  # not in view, but within the gap: still counts as here
     AWAY = "away"
     UNKNOWN = "unknown"  # never seen
 
@@ -46,7 +45,7 @@ class Presence:
 
     @property
     def is_home(self) -> bool:
-        return self.state in (State.HERE, State.RESTING, State.NEARBY)
+        return self.state in (State.HERE, State.OUT_OF_VIEW)
 
 
 @dataclass(frozen=True)

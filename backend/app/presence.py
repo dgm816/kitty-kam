@@ -1,16 +1,15 @@
 """Where is each cat right now? Built on the home stays in timeline.py.
 
-HERE     in view on either camera right now
-RESTING  out of view, but last seen in the cat house: most likely napping
-NEARBY   just out of view outside; still counted as home for a few minutes
-AWAY     gone: last seen outside and not seen since
-UNKNOWN  never seen
+HERE         in view on either camera right now
+OUT_OF_VIEW  not in view, but seen within the gap: still counts as here
+AWAY         not seen for longer than the gap
+UNKNOWN      never seen
 """
 
 from collections.abc import Iterable
 from datetime import datetime
 
-from .models import Presence, Sighting, State, Where
+from .models import Presence, Sighting, State
 from .timeline import DEFAULT_RULES, Rules, stays
 
 
@@ -25,12 +24,7 @@ def presence_for(
     last = cat_stays[-1]
     if not last.ongoing:
         return Presence(cat, State.AWAY, last.left_at, last.last_seen, last.last_side)
-    if now - last.last_seen <= rules.here_window:
-        state = State.HERE
-    elif last.last_side is Where.INSIDE:
-        state = State.RESTING
-    else:
-        state = State.NEARBY
+    state = State.HERE if now - last.last_seen <= rules.here_window else State.OUT_OF_VIEW
     return Presence(cat, state, last.start, last.last_seen, last.last_side)
 
 

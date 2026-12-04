@@ -42,24 +42,47 @@ def test_mqtt_events_drive_presence_through_the_whole_pipeline():
             ),
         )
 
-    # Pete naps in the cat house, then walks out and is not seen again.
-    send("end", "e1", "cam_in", 90 * minute, end=now - 80 * minute)
-    assert states(tracker) == {
-        "Pete": State.RESTING,
-        "Pedro": State.UNKNOWN,
-    }  # out of view inside: napping
-    send("end", "e2", "cam_out", 40 * minute, end=now - 39 * minute)
-    assert states(tracker)["Pete"] is State.AWAY  # last seen outside, long enough ago
-
+    # Pete is seen on the inside camera, and a few minutes later he is out of view but still "here".
+    send("end", "e1", "cam_in", 8 * minute, end=now - 7 * minute)
+    assert states(tracker) == {"Pete": State.OUT_OF_VIEW, "Pedro": State.UNKNOWN}
+    # Nobody has seen him for far longer than the gap: away.
+    tracker2 = make_tracker()
+    listener2 = MqttListener(tracker2.settings, tracker2.ingest)
+    listener2.handle_message(
+        "frigate/events",
+        mqtt_event(
+            "end",
+            id="old",
+            label="cat",
+            camera="cam_in",
+            sub_label=["Pete", 0.9],
+            start_time=now - 90 * minute,
+            frame_time=now - 90 * minute,
+            end_time=now - 80 * minute,
+        ),
+    )
+    assert states(tracker2)["Pete"] is State.AWAY
     # He comes back and is on the inside camera right now.
-    send("new", "e3", "cam_in", 30)
-    assert states(tracker)["Pete"] is State.HERE
+    listener2.handle_message(
+        "frigate/events",
+        mqtt_event(
+            "new",
+            id="e3",
+            label="cat",
+            camera="cam_in",
+            sub_label=["Pete", 0.9],
+            start_time=now - 30,
+            frame_time=now - 30,
+            end_time=None,
+        ),
+    )
+    assert states(tracker2)["Pete"] is State.HERE
 
 
-def test_a_sleeper_the_camera_no_longer_updates_is_still_counted_as_home():
+def test_a_tracked_sighting_that_goes_quiet_is_eventually_treated_as_over():
     tracker = make_tracker()
     now = datetime.now(UTC)
-    # Frigate never sent an "end" for this one (say, we restarted), and it's hours old.
+    # Frigate never sent an "end" for this one (say, we restarted), and it is hours old.
     tracker.ingest(
         {
             "id": "e1",
@@ -71,12 +94,12 @@ def test_a_sleeper_the_camera_no_longer_updates_is_still_counted_as_home():
             "end_time": None,
         }
     )
-    p = tracker.presence(now)[0]
-    assert p.state is State.RESTING  # no longer "in view", but last seen inside: napping
-    assert p.is_home
+    assert tracker.presence(now)[0].state is State.AWAY
+    # ...and since the last place we saw him was inside, it is flagged as a possible nap.
+    assert tracker.lost_while_inside(now)["count"] == 1
 
 
-def test_an_outside_sighting_that_goes_quiet_does_not_keep_a_cat_home_forever():
+def test_an_outside_sighting_that_goes_quiet_does_not_keep_a_cat_here_forever():
     tracker = make_tracker()
     now = datetime.now(UTC)
     tracker.ingest(
@@ -91,6 +114,7 @@ def test_an_outside_sighting_that_goes_quiet_does_not_keep_a_cat_home_forever():
         }
     )
     assert tracker.presence(now)[0].state is State.AWAY
+    assert tracker.lost_while_inside(now)["count"] == 0  # last seen outside: a genuine departure
 
 
 def test_a_cat_away_for_days_still_shows_when_it_was_last_seen():
@@ -110,6 +134,26 @@ def test_a_cat_away_for_days_still_shows_when_it_was_last_seen():
     p = tracker.presence(now)[0]
     assert p.state is State.AWAY and p.last_seen is not None
     assert timedelta(days=3, hours=23) < now - p.last_seen < timedelta(days=4, hours=1)
+
+
+def test_the_lost_while_inside_check_only_looks_at_recent_days_and_lists_the_latest():
+    tracker = make_tracker()
+    now = datetime.now(UTC)
+    for i, days_ago in enumerate([1, 2, 3, 20]):  # the last one is too old to count
+        t = (now - timedelta(days=days_ago)).timestamp()
+        tracker.ingest(
+            {
+                "id": f"e{i}",
+                "label": "cat",
+                "camera": "cam_in",
+                "sub_label": "Pete",
+                "start_time": t,
+                "end_time": t + 60,
+            }
+        )
+    report = tracker.lost_while_inside(now, days=7)
+    assert report["count"] == 3 and len(report["recent"]) == 3
+    assert [r["cat"] for r in report["recent"]] == ["Pete"] * 3
 
 
 def test_listener_ignores_other_topics_and_bad_payloads():

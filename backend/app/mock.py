@@ -12,9 +12,9 @@ IN, OUT = Where.INSIDE, Where.OUTSIDE
 def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> None:
     """Fill the store with a month of cats at home, with a plausible 'now'.
 
-    Cats sleep in the cat house (the camera is sometimes blocked), step out, wander off for
-    a few hours, and come back. The second cat disappears for two days once. Deterministic,
-    so screenshots and tests are repeatable.
+    Cats sleep in the cat house, step out, wander off for a few hours, and come back. The
+    second cat disappears for two days once. Deterministic, so screenshots and tests are
+    repeatable.
     """
     rng = random.Random(42)
     n = 0
@@ -35,10 +35,24 @@ def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> 
         if start < cutoff[cat]:
             add(cat, where, start, min(end, cutoff[cat]))
 
+    def watched(cat: str, where: Where, start: float, end: float, midnight: datetime) -> None:
+        """A long stretch in view. Frigate breaks it into several events with brief gaps."""
+        t = start
+        while t < end:
+            stop = t + rng.randint(60, 95)
+            if stop + 8 >= end:  # the last event runs right up to the end of the stretch
+                stop = end
+            add_history(
+                cat, where, midnight + timedelta(minutes=t), midnight + timedelta(minutes=stop)
+            )
+            t = stop + rng.randint(2, 7)
+
     for i, cat in enumerate(cats):
         # Days (counted back from today) this cat is away entirely, if any.
         gone = {days - 18, days - 19} if i == 1 and days > 22 else set()
-        for d in range(days, 0, -1):
+        for d in range(
+            days, -1, -1
+        ):  # down to 0: today, up to where the "right now" scene takes over
             if d in gone:
                 continue
             midnight = (now - timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -54,32 +68,25 @@ def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> 
             if returning:
                 back = 600 + rng.randint(0, 120)
             else:
-                # Asleep in the cat house, with a gap where the cat blocks the camera.
-                add_history(cat, IN, at(0), at(180))
-                add_history(cat, IN, at(225), at(wake))
+                watched(cat, IN, 0, wake, midnight)  # asleep in the cat house
                 add_history(cat, OUT, at(wake + 5), at(wake + 7))  # steps out and wanders off
                 back = wake + 7 + rng.randint(120, 210)
             add_history(cat, OUT, at(back), at(back + 2))
             settle = back + 4
 
-            def nap(until: float, settle: int = settle, at=at, cat: str = cat) -> None:
-                add_history(cat, IN, at(settle), at(min(settle + 100, until)))
-                if settle + 140 < until:  # blocked-camera gap, then more napping
-                    add_history(cat, IN, at(settle + 140), at(until))
-
             if leaving:
-                nap(1077)
+                watched(cat, IN, settle, 1077, midnight)
                 add_history(cat, OUT, at(1080), at(1082))  # last seen leaving; gone for two days
                 continue
             if rng.random() > 1 / 6:  # evening outing (skipped about one day in six)
                 leave = 1020 + rng.randint(0, 60)
-                nap(leave - 3)
+                watched(cat, IN, settle, leave - 3, midnight)
                 add_history(cat, OUT, at(leave), at(leave + 2))
                 home = leave + 2 + rng.randint(90, 150)
                 add_history(cat, OUT, at(home), at(home + 2))
-                add_history(cat, IN, at(home + 4), at(1439))
+                watched(cat, IN, home + 4, 1439, midnight)
             else:
-                nap(1439)
+                watched(cat, IN, settle, 1439, midnight)
 
     # Right now: the first cat is asleep in view, the others wandered off a little while ago.
     for i, cat in enumerate(cats):

@@ -45,33 +45,22 @@ def test_bad_values_fail_at_startup_with_a_clear_message(monkeypatch, name, valu
         Settings.from_env()
 
 
-def test_home_away_rules_default_to_ten_minutes_outside_and_a_day_inside(monkeypatch):
+def test_the_gap_defaults_to_ten_minutes(monkeypatch):
     from datetime import timedelta
 
-    monkeypatch.delenv("KITTY_AWAY_GRACE_MINUTES", raising=False)
-    monkeypatch.delenv("KITTY_NAP_HOURS", raising=False)
-    rules = Settings.from_env().rules()
-    assert rules.outside_grace == timedelta(minutes=10) and rules.nap_limit == timedelta(hours=24)
+    monkeypatch.delenv("KITTY_GAP_MINUTES", raising=False)
+    assert Settings.from_env().rules().gap == timedelta(minutes=10)
 
 
-def test_home_away_rules_can_be_tuned(monkeypatch):
+def test_the_gap_can_be_tuned(monkeypatch):
     from datetime import timedelta
 
-    monkeypatch.setenv("KITTY_AWAY_GRACE_MINUTES", "2.5")
-    monkeypatch.setenv("KITTY_NAP_HOURS", "36")
-    rules = Settings.from_env().rules()
-    assert rules.outside_grace == timedelta(minutes=2.5) and rules.nap_limit == timedelta(hours=36)
+    monkeypatch.setenv("KITTY_GAP_MINUTES", "2.5")
+    assert Settings.from_env().rules().gap == timedelta(minutes=2.5)
 
 
-@pytest.mark.parametrize(
-    ("name", "value"),
-    [
-        ("KITTY_AWAY_GRACE_MINUTES", "-1"),
-        ("KITTY_AWAY_GRACE_MINUTES", "soon"),
-        ("KITTY_NAP_HOURS", "9999"),
-    ],
-)
-def test_bad_home_away_values_fail_at_startup(monkeypatch, name, value):
-    monkeypatch.setenv(name, value)
-    with pytest.raises(ValueError, match=name):
+@pytest.mark.parametrize("value", ["-1", "soon", "99999"])
+def test_a_bad_gap_fails_at_startup_with_a_clear_message(monkeypatch, value):
+    monkeypatch.setenv("KITTY_GAP_MINUTES", value)
+    with pytest.raises(ValueError, match="KITTY_GAP_MINUTES"):
         Settings.from_env()

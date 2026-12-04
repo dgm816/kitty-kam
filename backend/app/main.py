@@ -118,6 +118,8 @@ def create_app(
             "sightings_stored": store.count(),
             "cats": list(settings.cats),
             "cameras": await check_cameras(settings, frigate),
+            "gap_minutes": settings.gap_minutes,
+            "lost_while_inside": tracker.lost_while_inside(datetime.now(UTC)),
         }
 
     @app.get("/api/settings")

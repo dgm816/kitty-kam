@@ -5,8 +5,8 @@ change (and as time passes) we recompute which departures and returns they imply
 and reconcile the stored entries. That keeps the journal right when Frigate
 corrects itself later, and lets a departure appear once the grace period has run out.
 
-"left" means a cat is no longer with us (it wandered off, out of sight); "arrived"
-means it is back. Napping out of view is not leaving.
+"left" means a cat is no longer with us (out of sight for longer than the gap); "arrived"
+means it is back.
 """
 
 from collections.abc import Iterable
@@ -24,9 +24,9 @@ def derive(
 ) -> list[tuple[datetime, str, str]]:
     """Departures and returns implied by the sightings, as (time, kind, cat).
 
-    Each stay at home ends with a departure (once it has really ended), and the next
-    stay begins with a return. A cat's very first stay has no "arrived": we don't know
-    when it got here.
+    Each stay at home ends with a departure, stamped when the away clock starts (the gap
+    after the cat was last seen), and the next stay begins with a return. A cat's very first
+    stay has no "arrived": we don't know when it got here.
     """
     sightings = list(sightings)
     wanted: list[tuple[datetime, str, str]] = []

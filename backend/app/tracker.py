@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from .config import Settings
 from .frigate import FrigateClient
 from .journal import derive, summarize
-from .models import Presence, Sighting
+from .models import Presence, Sighting, Where
 from .presence import presence_all
 from .sightings import normalize_event
 from .store import Store
@@ -67,7 +67,7 @@ class Tracker:
 
     def _lookback(self) -> timedelta:
         """How far back a stay at home can still be reaching into the present."""
-        return self.rules.nap_limit + self.rules.outside_grace + timedelta(hours=1)
+        return self.rules.gap + timedelta(hours=1)
 
     @staticmethod
     def _adjust(s: Sighting, now: datetime) -> Sighting:
@@ -110,6 +110,26 @@ class Tracker:
             entries, self._stays(start, now), known, self.settings.cats, start, end, now
         )
         return entries, summary
+
+    def lost_while_inside(self, now: datetime, days: int = 7, limit: int = 5) -> dict:
+        """Departures whose last sighting was on the INSIDE camera: the simple rule's weak spot.
+
+        A cat can't leave through the inside camera, so each of these is probably a cat that
+        curled up out of view, or pressed against the lens, rather than one that went away.
+        Frequent ones mean the gap should grow, or the rule needs to learn about naps.
+        """
+        since = now - timedelta(days=days)
+        found = sorted(
+            (s.left_at, s.cat)
+            for cat_stays in self._stays(since, now).values()
+            for s in cat_stays
+            if s.left_at is not None and s.left_at >= since and s.last_side is Where.INSIDE
+        )
+        return {
+            "days": days,
+            "count": len(found),
+            "recent": [{"cat": cat, "at": at.isoformat()} for at, cat in found[-limit:]],
+        }
 
     def stats(self, start: datetime, end: datetime, now: datetime) -> dict:
         """Departures, returns and home stays for [start, end), for the stats screen.

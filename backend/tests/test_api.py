@@ -38,6 +38,13 @@ def test_sightings_rejects_absurd_windows():
     assert seeded_client().get("/api/sightings", params={"hours": 0}).status_code == 422
 
 
+def test_status_reports_the_gap_and_the_departures_that_may_really_be_naps():
+    status = seeded_client().get("/api/status").json()
+    assert status["gap_minutes"] == 10
+    assert set(status["lost_while_inside"]) == {"days", "count", "recent"}
+    assert status["lost_while_inside"]["count"] == 0  # the mock never loses a cat while inside
+
+
 def test_status_reports_wiring():
     status = seeded_client().get("/api/status").json()
     assert status["cats"] == ["Pete", "Pedro"]

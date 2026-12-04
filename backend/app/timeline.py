@@ -1,16 +1,15 @@
 """When was each cat with us? Turns sightings into home stays.
 
-A cat is HOME when we can see it on either camera. We can't always see it, though:
-a sleeping cat may curl up behind the box or press against the lens. So the gaps
-between sightings are decided by where the cat was last seen:
+The rule is deliberately simple. A cat is HERE while a camera can see it, and for `gap` after
+it was last seen, so wandering in and out of view for less than that never breaks a stay.
+After the gap with no sighting it is AWAY, and away time accrues until it is seen again.
 
-- Last seen INSIDE the cat house: it can only leave through the door, and the outside
-  camera watches that. No sighting since means it is most likely napping out of view, so
-  the gap counts as home, up to `nap_limit` (after that we've lost track).
-- Last seen OUTSIDE: it has probably wandered off. We allow a short `outside_grace`
-  (out of frame, but still around), then it is AWAY, from the moment we last saw it.
+A *stay* is one unbroken stretch at home; between stays the cat was away. Both cameras count
+the same: seen inside or outside is "here".
 
-A *stay* is one unbroken stretch at home. Between stays the cat was away.
+This knows nothing about naps or doors on purpose. If a cat that curls up out of view or
+presses against the lens gets counted away, that shows up as departures whose last sighting
+was inside (a cat can't leave through the inside camera); see `Stay.last_side`.
 """
 
 from collections.abc import Iterable
@@ -22,13 +21,10 @@ from .models import Sighting, Where
 
 @dataclass(frozen=True)
 class Rules:
-    outside_grace: timedelta = timedelta(minutes=10)
-    nap_limit: timedelta = timedelta(hours=24)
-    # A sighting that ended this recently still counts as "here, in view right now".
+    # How long a cat can be out of view and still count as here.
+    gap: timedelta = timedelta(minutes=10)
+    # A sighting that ended this recently still counts as "in view right now".
     here_window: timedelta = timedelta(minutes=2)
-
-    def credit(self, last_side: Where) -> timedelta:
-        return self.nap_limit if last_side is Where.INSIDE else self.outside_grace
 
 
 DEFAULT_RULES = Rules()
@@ -38,10 +34,10 @@ DEFAULT_RULES = Rules()
 class Stay:
     cat: str
     start: datetime
-    end: datetime  # includes any credited time at the end; "now" while ongoing
-    left_at: datetime | None  # when the cat left; None while the stay is ongoing
+    end: datetime  # last seen + gap; "now" while ongoing
+    left_at: datetime | None  # when the away clock started; None while the stay is ongoing
     last_seen: datetime
-    last_side: Where
+    last_side: Where  # where it was last seen: a departure after "inside" is suspect
     seen_seconds: float  # the part of the stay we actually watched
 
     @property
@@ -93,20 +89,17 @@ def stays(
     result: list[Stay] = []
 
     def close(first: _Chunk, last: _Chunk, seen: float) -> None:
-        credit = rules.credit(last.side)
-        end = last.end + credit
+        end = last.end + rules.gap
         if end >= now:
             result.append(Stay(cat, first.start, now, None, last.end, last.side, seen))
-            return
-        # An outside exit happened when we last saw it; an inside one only when we gave up.
-        left_at = last.end if last.side is Where.OUTSIDE else end
-        result.append(Stay(cat, first.start, end, left_at, last.end, last.side, seen))
+        else:
+            result.append(Stay(cat, first.start, end, end, last.end, last.side, seen))
 
     first = last = chunks[0]
     seen = (first.end - first.start).total_seconds()
     for chunk in chunks[1:]:
-        if chunk.start - last.end <= rules.credit(last.side):
-            seen += (chunk.end - chunk.start).total_seconds()  # the gap is covered: same stay
+        if chunk.start - last.end <= rules.gap:
+            seen += (chunk.end - chunk.start).total_seconds()  # back within the gap: same stay
         else:
             close(first, last, seen)
             first, seen = chunk, (chunk.end - chunk.start).total_seconds()

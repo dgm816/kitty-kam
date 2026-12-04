@@ -154,11 +154,17 @@ def test_both_cameras_seeing_the_same_cat_is_home_not_a_departure():
     assert tracker.store.journal_between(now - timedelta(days=1), now + timedelta(days=1)) == []
 
 
-def test_the_same_messages_later_on_leave_a_cat_last_seen_inside_napping_not_away():
+def test_out_of_view_for_longer_than_the_gap_is_away_and_flagged_as_last_seen_inside():
     tracker = replay()
+    soon = just_after_the_capture() + timedelta(minutes=8)
     later = just_after_the_capture() + timedelta(hours=5)
+    assert tracker.presence(soon)[0].state is State.OUT_OF_VIEW  # still within the 10 minute gap
     [ernie] = tracker.presence(later)
-    assert ernie.state is State.RESTING  # out of view, but last seen inside the cat house
+    assert ernie.state is State.AWAY and ernie.last_seen_where is Where.INSIDE
+    # The simple rule's weak spot: a cat last seen on the inside camera can't have walked out of
+    # it, so this is more likely a nap out of view. The diagnostic makes that visible.
+    flagged = tracker.lost_while_inside(later)
+    assert flagged["count"] == 1 and flagged["recent"][0]["cat"] == "Ernie"
 
 
 @pytest.mark.parametrize("index", range(len(MESSAGES)))
