@@ -21,6 +21,10 @@ export interface Me {
   required: boolean;
   authenticated: boolean;
   via: 'open' | 'lan' | 'session' | null;
+  /** A view-only guest: can look, can't change anything. */
+  readonly: boolean;
+  /** When a guest's access ends (it is never extended); null for everyone else. */
+  expires_at: string | null;
 }
 
 // Called when the server says we need to log in (e.g. the session expired).
@@ -59,8 +63,16 @@ export async function login(user: string, password: string): Promise<string | nu
   return body.detail ?? 'Could not log in.';
 }
 
-export async function logout(): Promise<void> {
-  await fetch('/api/logout', { method: 'POST' });
+/** Trade a one-time link (or QR code) for a signed-in session. Returns an error message, or null. */
+export async function join(token: string): Promise<string | null> {
+  const res = await api('/api/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  if (res.ok) return null;
+  const body = await res.json().catch(() => ({}));
+  return body.detail ?? 'This link has expired or was already used.';
 }
 
 export async function getPresence(): Promise<Presence[]> {

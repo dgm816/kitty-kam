@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { access } from '../lib/access.svelte';
   import type { Me } from '../lib/api';
   import { install } from '../lib/install.svelte';
   import { AWAY_CHOICES, catsPref, followedCats } from '../lib/push';
   import { push } from '../lib/push.svelte';
   import { sound } from '../lib/sound.svelte';
+  import { timeLeft } from '../lib/time';
   import Switch from './Switch.svelte';
 
-  let { me, version, onsignout }: { me: Me | null; version: string; onsignout: () => void } = $props();
+  let { me, version }: { me: Me | null; version: string } = $props();
 
   const help = $derived(install.help);
   const followed = $derived(followedCats(push.prefs, push.cats));
@@ -58,7 +60,7 @@
   </div>
 
   <!-- Plain-http addresses (like the kiosk's) can't do push at all, so the card isn't shown there. -->
-  {#if push.support !== 'insecure'}
+  {#if push.support !== 'insecure' && !access.readonly}
     <div class="card">
       <h2>Notifications</h2>
       {#if push.support === 'install-first'}
@@ -126,9 +128,14 @@
 
   <div class="card">
     <h2>Account</h2>
-    {#if me?.via === 'session'}
+    {#if access.readonly}
+      <p>
+        You're a guest with view-only access{access.expiresAt
+          ? `, which ends in ${timeLeft(access.expiresAt, new Date())}`
+          : ''}.
+      </p>
+    {:else if me?.via === 'session'}
       <p>Signed in on this device.</p>
-      <button onclick={onsignout}>Sign out</button>
     {:else if me?.via === 'lan'}
       <p>You're on the home network, so no sign-in is needed.</p>
     {:else}

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { views, type ViewId } from './lib/nav';
   import { ambient } from './lib/ambient.svelte';
-  import { getHealth, getMe, getSettings, logout, setUnauthorizedHandler, type Me } from './lib/api';
+  import { access } from './lib/access.svelte';
+  import { getHealth, getMe, getSettings, join, setUnauthorizedHandler, type Me } from './lib/api';
   import { install } from './lib/install.svelte';
   import { presence } from './lib/presence.svelte';
   import { registerServiceWorker } from './lib/pwa';
@@ -33,17 +34,34 @@
   // 'checking' until we know whether a login is needed; the app never flashes behind it.
   let gate: 'checking' | 'login' | 'ok' | 'offline' = $state('checking');
   let me: Me | null = $state(null);
+  let notice = $state('');
 
   async function checkAccess() {
     try {
       me = await getMe();
+      access.set(me);
       gate = me.authenticated ? 'ok' : 'login';
     } catch {
       gate = 'offline'; // can't reach the server: say so, and keep trying (see below)
     }
   }
   setUnauthorizedHandler(() => (gate = 'login'));
-  checkAccess();
+
+  // A link or QR code from the admin page looks like /?join=TOKEN. Use it once, then take it out
+  // of the address bar so it can't be bookmarked, shared by accident, or fail on a reload.
+  async function start() {
+    const token = new URLSearchParams(location.search).get('join');
+    if (token) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      try {
+        notice = (await join(token)) ?? '';
+      } catch {
+        notice = 'Could not reach the server. Open the link again.';
+      }
+    }
+    await checkAccess();
+  }
+  start();
 
   // While the server is unreachable (it is restarting, or the connection dropped) keep retrying,
   // so the kiosk recovers by itself the moment it is back.
@@ -52,11 +70,6 @@
     const retry = setInterval(checkAccess, 5000);
     return () => clearInterval(retry);
   });
-
-  async function signOut() {
-    await logout();
-    await checkAccess();
-  }
 
   getHealth()
     .then((h) => {
@@ -114,7 +127,7 @@
 {#if gate === 'offline'}
   <Offline onretry={checkAccess} />
 {:else if gate === 'login'}
-  <Login onsuccess={checkAccess} />
+  <Login onsuccess={checkAccess} {notice} />
 {:else if gate === 'ok'}
 <Ambient />
 <InstallBanner />
@@ -140,7 +153,7 @@
     {:else if current === 'stats'}
       <Stats />
     {:else}
-      <Settings {me} {version} onsignout={signOut} />
+      <Settings {me} {version} />
     {/if}
   </main>
 </div>

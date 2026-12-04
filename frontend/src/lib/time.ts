@@ -9,3 +9,12 @@ export function ago(iso: string, now: Date): string {
   const days = Math.round(hours / 24);
   return days === 1 ? 'yesterday' : `${days} days ago`;
 }
+
+/** "2 hours", "45 minutes", "3 days": how long until `iso`, for a guest's remaining access. */
+export function timeLeft(iso: string, now: Date): string {
+  const minutes = Math.max(1, Math.round((new Date(iso).getTime() - now.getTime()) / 60000));
+  if (minutes < 90) return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `${hours} hours`;
+  return `${Math.round(hours / 24)} days`;
+}

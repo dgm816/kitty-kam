@@ -1,7 +1,7 @@
 <script lang="ts">
   import { login } from '../lib/api';
 
-  let { onsuccess }: { onsuccess: () => void } = $props();
+  let { onsuccess, notice = '' }: { onsuccess: () => void; notice?: string } = $props();
 
   let user = $state('');
   let password = $state('');
@@ -40,7 +40,7 @@
       bind:value={password}
       required
     />
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if error || notice}<p class="error" role="alert">{error || notice}</p>{/if}
     <button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
   </form>
 </main>

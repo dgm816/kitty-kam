@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { access } from '../lib/access.svelte';
   import {
     addJournalEntry, deleteJournalEntry, getJournal, type JournalData, type JournalEntry,
     type JournalSummary,
@@ -90,7 +91,7 @@
     <button class="nav" aria-label="Next day" disabled={today} onclick={() => daysAgo--}>▶</button>
   </header>
 
-  {#if today}
+  {#if today && !access.readonly}
     <div class="quick" role="group" aria-label="Add to the journal">
       {#each QUICK as q (q.kind)}
         <button onclick={() => add(q.kind)}>
