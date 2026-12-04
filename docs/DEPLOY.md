@@ -45,6 +45,14 @@ Set **Login password** in the template (and optionally the user, default `kitty`
 and re-add it from the updated template, or edit it and use **Add another Path, Port, Variable,
 Label or Device** to add `KITTY_PASSWORD` (and `KITTY_USER` if you want a different user).
 
+## Cat photos
+
+Who's Home shows a photo of each cat. The server picks it from Frigate's saved snapshots: the best-scoring
+of the cat's 8 newest named events, cropped to the cat, with Frigate's box and label left off. It needs
+**snapshots turned on** for the cameras (and "clean copy" snapshots, Frigate's default, so the box can be
+dropped). Until a cat has a saved snapshot, the card shows its status icon instead. Photos are cached for
+two minutes.
+
 ## Home and away
 
 A cat is **here while either camera can see it**, inside or outside, and for the **gap** (10 minutes by
