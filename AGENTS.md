@@ -12,7 +12,7 @@ Read `docs/PLAN.md` first. It holds the decisions already made. Do not re-litiga
 
 - `backend/`   FastAPI app, Frigate/MQTT integration, SQLite (Python 3.12+)
 - `frontend/`  Svelte + Vite + TypeScript PWA
-- `docs/`      planning notes
+- `docs/`      `PLAN.md` (decisions), `DEPLOY.md` (install), `LIMITATIONS.md` (known limits and gotchas)
 
 Keep this section current as code lands.
 
@@ -59,6 +59,7 @@ Frontend (run from `frontend/`):
 - **Sessions are server-side and revocable.** The cookie is an opaque random value; only its SHA-256 is stored (`sessions` table). Devices slide (`KITTY_SESSION_IDLE_DAYS`) up to a hard cap (`KITTY_SESSION_MAX_DAYS`); guests have a fixed end that is never extended and are view-only by default (the middleware 403s unsafe methods except logout). Invites are hashed and single use. A changed `KITTY_PASSWORD` signs everyone out (fingerprint in `meta`). The admin page and `/admin/stats.json` (Uptime Kuma) exist only for a direct LAN connection with a non-rebindable Host, return 404 otherwise, and admin POSTs need a JSON body, the `X-Kitty-Admin` header and a same-site Origin. Keep session management out of the main UI.
 - **Auth fails closed.** Every `/api/*` route and every WebSocket is behind `AuthMiddleware` except the few in `OPEN_PATHS`. A request carrying proxy headers is never treated as LAN. Any new endpoint is protected by default; don't add it to `OPEN_PATHS` without a reason.
 - Keep dependencies small. Prefer the standard library and existing deps over adding new ones. The kiosk is a Pi 5, so mind the frontend bundle size and render cost.
+- **Docs travel with the code.** A new setting goes in `config.py`, `.env.example`, the Unraid template and the README table together. A newly found limit or Frigate quirk goes in `docs/LIMITATIONS.md`, not only in a comment. Real hostnames, IPs and personal setup details never go in the repo.
 - Match the existing code style. Add tests for backend logic (presence fusion, event parsing, stats).
 
 ## Git
