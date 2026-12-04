@@ -47,24 +47,28 @@ Label or Device** to add `KITTY_PASSWORD` (and `KITTY_USER` if you want a differ
 
 ## Home and away
 
-A cat is **home while either camera can see it**, so being outside the cat house but in view still
-counts. The headline number is how long the cats are with us.
+A cat is **here while either camera can see it**, inside or outside, and for the **gap** (10 minutes by
+default) after it was last seen. So a cat wandering in and out of view for less than that never breaks a
+stay, and all of that time counts as here. After the gap with no sighting it is **away**, and away time
+accrues until it is seen again.
 
-Cats are not always in view, so the gaps between sightings are judged by where the cat was last seen:
+Two examples: a cat seen on and off over an hour, never out of view for more than 10 minutes, is here the
+whole hour. A cat that walks past once and is not seen for hours gets that sighting plus one gap of credit,
+then away.
 
-- **Last seen inside the cat house:** it is probably napping out of view (or pressed against the
-  lens), so it counts as home, for up to **Nap limit** (24 hours). It can only leave through the
-  door, and the outside camera watches that.
-- **Last seen outside:** it has probably wandered off. It counts as home for the **Away grace**
-  (10 minutes), then it is away, counted from the moment it was last seen.
+Who's Home shows *here*, *out of view* (still counted as here) or *away for 2 days*. Time before a cat was
+first seen is left out of the stats rather than counted as away. The journal says "wandered off" at the
+moment the away clock starts, which is one gap after the cat was last seen.
 
-Who's Home shows *here* (in view now), *probably napping*, *nearby* or *away for 2 days*. Time before a
-cat was first seen is left out of the stats rather than counted as away. If the door is not in view of
-the outside camera, shorten the nap limit so a cat that slipped out unseen doesn't count as home for a day.
+**Where this may be wrong.** The rule knows nothing about naps. A cat that curls up where Frigate loses it,
+or presses against the lens, is counted away once the gap runs out. A cat can't leave through the *inside*
+camera, so `/api/status` reports `lost_while_inside`: departures whose last sighting was on the inside
+camera, over the last 7 days. A handful may be real (the door camera missed the exit). If that number keeps
+growing, it is the sign to lengthen the gap or teach the rule about naps.
 
-Frigate only keeps events in its own database when **snapshots or recording** are on. With detection
-alone the app still gets every event live over MQTT, but its startup backfill finds nothing, so anything
-that happened while the app was down is missed.
+Frigate only keeps events in its own database when **snapshots or recording** are on. With detection alone
+the app still gets every event live over MQTT, but its startup backfill finds nothing, so anything that
+happened while the app was down is missed.
 
 ## Ambient mode (dimming)
 

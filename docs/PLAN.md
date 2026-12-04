@@ -13,9 +13,9 @@ Target: working MVP within days, refined until Christmas (Dec 25, 2026).
 | Cat ID | Train inside Frigate (custom classification / face-style models) first. Only build our own pipeline if Frigate falls short. |
 | Cats | Pete (solid black), Pedro (patchy white/brown/grey/black). |
 | Cameras | Outdoor PoE camera at the cat house. Small indoor camera inside the heated box, low-light capable, with some lighting. Both not yet installed, so develop against mock data. |
-| Presence | Home = visible on either camera. Out of view, last seen inside = probably napping (credited as home up to 24 h); last seen outside = away after a 10-minute grace, counted from when it was last seen. Headline stat is time with us. |
+| Presence | Home = visible on either camera, and for 10 minutes after last seen; after that, away until seen again. Headline stat is time with us. Deliberately simple: change it only when real data shows a problem (watch `lost_while_inside` in `/api/status`). |
 | UI | Touch-first, no typing, usable by a 6-year-old. Responsive: 10" kiosk and phone. |
-| Journal | Auto-generated entries ("Pete came home 3:42pm") plus one-tap manual entries (Fed them, Treats, etc.). No voice. |
+| Journal | Auto-generated entries ("Pete is back, 3:42pm") plus one-tap manual entries (Fed them, Treats, etc.). No voice. |
 | Sound | Optional arrival beeps, with a mute toggle. No two-way audio. |
 | Sensors | None yet. Plan for Home Assistant / MQTT temperature sensors later. |
 | Network | Single flat VLAN for now. |
