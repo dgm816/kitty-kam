@@ -105,6 +105,33 @@ on by itself when it is back.
 To change the icon, edit the SVGs in `frontend/public/` and run `scripts/make-icons.sh`, which renders the
 PNGs with headless Chrome.
 
+## Notifications
+
+Each phone can get a notification when a cat comes back, wanders off, or has been away a long time.
+Turn it on **per device** under **Settings → Notifications**, then choose what you want:
+
+- **A cat comes back** (on by default). The message says how long it was away.
+- **A cat wanders off** (off by default; it happens a few times a day).
+- **A cat has been away a long time** (on by default, after 8 hours; choose 2, 4, 8, 12 or 24, or turn it off).
+- **Which cats**, if you only care about one.
+
+Notes:
+
+- It needs the **https** address (see above). The plain `http://<unraid-host>:8000` address, and so the kiosk,
+  can't receive push and doesn't show the card.
+- **iPhone:** notifications only work from the **home screen app**. Add Kitty Kam to the home screen first,
+  open it from there, then turn notifications on. If you tap "Don't allow", iOS won't ask again; change it in
+  the phone's Settings.
+- **Android:** works in Chrome, installed or not.
+- Messages go through Apple's, Google's or Mozilla's push service, which only relays them. The text is
+  encrypted so only your phone can read it.
+- The first time can take a few seconds. If the test says it couldn't be delivered, turn notifications off and
+  on again on that phone.
+- The server's push key lives in the appdata folder (`vapid_private.pem`). If that folder is ever wiped, phones
+  that were subscribed will show notifications as off; turn them on again.
+- `KITTY_PUSH_CONTACT` (a `mailto:` or `https://` address, default the project page) is what the push services
+  are told about the sender. It is never shown to other people.
+
 ## Nginx Proxy Manager
 
 Point a proxy host at `<unraid-host>:8000`. Enable **Websockets Support** (needed for live video),
