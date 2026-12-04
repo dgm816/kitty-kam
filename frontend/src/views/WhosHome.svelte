@@ -1,13 +1,32 @@
 <script lang="ts">
   import { describe } from '../lib/describe';
   import { presence } from '../lib/presence.svelte';
+
+  // Photos come from Frigate and change rarely, so ask again at most every couple of minutes.
+  const bucket = $derived(Math.floor(presence.now.getTime() / 120_000));
+  // A photo that won't load (none saved yet, or Frigate unreachable) falls back to the status icon.
+  let missing = $state(new Set<string>());
+  $effect(() => {
+    void bucket;
+    missing = new Set(); // try again each time the bucket rolls over
+  });
 </script>
 
 <section class="who">
   {#each presence.cats as p (p.cat)}
     {@const card = describe(p, presence.now)}
     <article class={`card ${card.tone}`}>
-      <div class="avatar" aria-hidden="true">{card.icon}</div>
+      {#if p.last_seen && !missing.has(p.cat)}
+        <div class="avatar photo">
+          <img
+            src={`/api/cats/${encodeURIComponent(p.cat)}/photo?v=${bucket}`} alt=""
+            onerror={() => (missing = new Set(missing).add(p.cat))}
+          />
+          <span class="badge" aria-hidden="true">{card.icon}</span>
+        </div>
+      {:else}
+        <div class="avatar" aria-hidden="true">{card.icon}</div>
+      {/if}
       <h2>{card.headline}</h2>
       <p>{card.detail}</p>
     </article>
@@ -52,6 +71,14 @@
     width: clamp(6rem, 22vmin, 12rem); aspect-ratio: 1; border-radius: 50%;
     background: var(--surface-2); border: 3px solid var(--tone);
     font-size: clamp(3rem, 11vmin, 6rem); line-height: 1;
+  }
+  .avatar.photo { font-size: 0; }
+  .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  .badge {
+    position: absolute; right: -0.15rem; bottom: -0.15rem; display: grid; place-content: center;
+    width: clamp(2.4rem, 7.5vmin, 3.6rem); aspect-ratio: 1; border-radius: 50%;
+    background: var(--bg); border: 3px solid var(--tone);
+    font-size: clamp(1.3rem, 4vmin, 2rem); line-height: 1;
   }
   h2 { margin: 8px 0 0; font-size: clamp(1.5rem, 5vmin, 2.6rem); color: var(--tone); }
   p { margin: 0; color: var(--muted); font-size: clamp(1rem, 2.8vmin, 1.4rem); }
