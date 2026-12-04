@@ -1,5 +1,8 @@
 import os
 from dataclasses import dataclass
+from datetime import timedelta
+
+from .timeline import Rules
 
 
 def _flag(name: str, default: bool = False) -> bool:
@@ -67,6 +70,9 @@ class Settings:
     night_start: str  # HH:MM; between night_start and night_end it dims further
     night_end: str
     night_dim_level: float
+    # Home/away rules (see timeline.py): how long a cat out of view still counts as home.
+    away_grace_minutes: float  # after last being seen outside
+    nap_hours: float  # after last being seen inside the cat house
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
@@ -103,9 +109,17 @@ class Settings:
             night_start=_hhmm("KITTY_NIGHT_START", "21:00"),
             night_end=_hhmm("KITTY_NIGHT_END", "07:00"),
             night_dim_level=_number("KITTY_NIGHT_DIM_LEVEL", 0.92, low=0, high=1),
+            away_grace_minutes=_number("KITTY_AWAY_GRACE_MINUTES", 10, low=0, high=240),
+            nap_hours=_number("KITTY_NAP_HOURS", 24, low=0, high=168),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
             version=os.environ.get("KITTY_VERSION", "dev"),
+        )
+
+    def rules(self) -> Rules:
+        return Rules(
+            outside_grace=timedelta(minutes=self.away_grace_minutes),
+            nap_limit=timedelta(hours=self.nap_hours),
         )
 
     def camera_for(self, role: str) -> str | None:

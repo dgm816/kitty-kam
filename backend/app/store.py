@@ -86,6 +86,30 @@ class Store:
             for event_id, cat, side, at, active, st in rows
         ]
 
+    def latest_for(self, cat: str) -> Sighting | None:
+        """The most recent sighting of a cat, however long ago."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT event_id, cat, side, at, active, started FROM sightings "
+                "WHERE lower(cat) = lower(?) ORDER BY at DESC LIMIT 1",
+                (cat,),
+            ).fetchone()
+        if not row:
+            return None
+        event_id, name, side, at, active, started = row
+        return Sighting(
+            name, Where(side), _dt(at), bool(active), event_id, _dt(started) if started else None
+        )
+
+    def first_seen(self, cat: str) -> datetime | None:
+        """When we first ever saw this cat. Time before that is unknown, not "away"."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT MIN(COALESCE(started, at)) FROM sightings WHERE lower(cat) = lower(?)",
+                (cat,),
+            ).fetchone()
+        return _dt(row[0]) if row and row[0] is not None else None
+
     def count(self) -> int:
         with self._lock:
             return self._db.execute("SELECT COUNT(*) FROM sightings").fetchone()[0]
@@ -127,12 +151,6 @@ class Store:
         """Automatic arrivals and departures only (what the stats are built from)."""
         return [e for e in self.journal_between(start, end) if e.source == "auto"]
 
-    def journal_first_auto_at(self) -> datetime | None:
-        """When the very first automatic entry happened, so averages don't count days before it."""
-        with self._lock:
-            row = self._db.execute("SELECT MIN(at) FROM journal WHERE source='auto'").fetchone()
-        return _dt(row[0]) if row and row[0] is not None else None
-
     def journal_delete_manual(self, entry_id: int) -> bool:
         """Remove a tapped entry (undo). Automatic entries can't be deleted by hand."""
         with self._lock, self._db:
@@ -140,15 +158,6 @@ class Store:
                 "DELETE FROM journal WHERE id=? AND source='manual'", (entry_id,)
             )
         return cursor.rowcount > 0
-
-    def journal_last_auto_before(self, cat: str, before: datetime) -> str | None:
-        with self._lock:
-            row = self._db.execute(
-                "SELECT kind FROM journal WHERE source='auto' AND cat=? AND at < ? "
-                "ORDER BY at DESC, id DESC LIMIT 1",
-                (cat, before.timestamp()),
-            ).fetchone()
-        return row[0] if row else None
 
     def journal_sync_auto(self, since: datetime, wanted: list[tuple[datetime, str, str]]) -> None:
         """Make the automatic entries from `since` on match `wanted` exactly.

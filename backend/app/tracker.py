@@ -4,32 +4,43 @@ from datetime import UTC, datetime, timedelta
 
 from .config import Settings
 from .frigate import FrigateClient
-from .journal import derive
+from .journal import derive, summarize
 from .models import Presence, Sighting
 from .presence import presence_all
 from .sightings import normalize_event
 from .store import Store
+from .timeline import Stay, stays
 
 log = logging.getLogger(__name__)
 
-# Frigate keeps sending updates while it tracks an object. If an "active"
-# sighting goes quiet this long (e.g. we missed the end message), stop trusting it.
+# Frigate keeps sending updates while it tracks an object. If an "active" sighting goes
+# quiet this long (e.g. we missed the end message), stop trusting that it is still in view.
 ACTIVE_STALE = timedelta(minutes=15)
 
-# Automatic journal entries are recomputed over this window (longer than any plausible gap).
+# Automatic journal entries are recomputed over this window.
 JOURNAL_WINDOW = timedelta(hours=48)
 
-# How far back presence looks. Beyond this, "unknown" is the honest answer.
-LOOKBACK = timedelta(hours=24)
+
+def _stay_json(stay: Stay) -> dict:
+    return {
+        "cat": stay.cat,
+        "start": stay.start.isoformat(),
+        "end": stay.end.isoformat(),
+        "seen_seconds": round(stay.seen_seconds),
+        "ongoing": stay.ongoing,
+    }
 
 
 class Tracker:
-    """Ties Frigate events, storage and presence together."""
+    """Ties Frigate events, storage, presence and the journal together."""
 
     def __init__(self, settings: Settings, store: Store):
         self.settings = settings
         self.store = store
+        self.rules = settings.rules()
         self.last_event_at: datetime | None = None
+
+    # --- taking events in ----------------------------------------------
 
     def ingest(self, event: dict, sync: bool = True) -> Sighting | None:
         """Record one Frigate event (REST or MQTT shape). Returns the sighting if it matters."""
@@ -44,11 +55,6 @@ class Tracker:
             self.sync_journal()
         return s
 
-    def sync_journal(self, now: datetime | None = None, window: timedelta = JOURNAL_WINDOW) -> None:
-        """Bring the automatic journal entries in line with the stored sightings."""
-        since = (now or datetime.now(UTC)) - window
-        self.store.journal_sync_auto(since, derive(self.store.since(since), self.settings.cats))
-
     async def backfill(self, frigate: FrigateClient, hours: int = 24) -> int:
         """Load recent history from Frigate's API so a restart doesn't forget the day."""
         after = (datetime.now(UTC) - timedelta(hours=hours)).timestamp()
@@ -57,13 +63,74 @@ class Tracker:
         self.sync_journal()  # once, after the whole backlog is in
         return count
 
-    def recent(self, now: datetime, lookback: timedelta = LOOKBACK) -> list[Sighting]:
-        sightings = self.store.since(now - lookback)
-        return [
-            replace(s, active=False) if s.active and now - s.at > ACTIVE_STALE else s
-            for s in sightings
-        ]
+    # --- reading sightings ---------------------------------------------
+
+    def _lookback(self) -> timedelta:
+        """How far back a stay at home can still be reaching into the present."""
+        return self.rules.nap_limit + self.rules.outside_grace + timedelta(hours=1)
+
+    @staticmethod
+    def _adjust(s: Sighting, now: datetime) -> Sighting:
+        return replace(s, active=False) if s.active and now - s.at > ACTIVE_STALE else s
+
+    def recent(self, now: datetime, lookback: timedelta) -> list[Sighting]:
+        return [self._adjust(s, now) for s in self.store.since(now - lookback)]
+
+    # --- what the screens ask for --------------------------------------
 
     def presence(self, now: datetime | None = None) -> list[Presence]:
         now = now or datetime.now(UTC)
-        return presence_all(self.settings.cats, self.recent(now), now)
+        sightings = self.recent(now, self._lookback())
+        seen = {s.cat.lower() for s in sightings if s.cat}
+        for cat in self.settings.cats:
+            # A cat away for days has nothing recent; its last sighting says when it left.
+            if cat.lower() not in seen and (latest := self.store.latest_for(cat)):
+                sightings.append(self._adjust(latest, now))
+        return presence_all(self.settings.cats, sightings, now, self.rules)
+
+    def sync_journal(self, now: datetime | None = None, window: timedelta = JOURNAL_WINDOW) -> None:
+        """Bring the automatic journal entries in line with the stored sightings."""
+        now = now or datetime.now(UTC)
+        since = now - window
+        sightings = self.recent(now, window + self._lookback())
+        wanted = [
+            w for w in derive(sightings, self.settings.cats, now, self.rules) if w[0] >= since
+        ]
+        self.store.journal_sync_auto(since, wanted)
+
+    def _stays(self, start: datetime, now: datetime) -> dict[str, list[Stay]]:
+        sightings = self.recent(now, now - start + self._lookback())
+        return {c: stays(sightings, c, now, self.rules) for c in self.settings.cats}
+
+    def day_summary(self, start: datetime, end: datetime, now: datetime) -> tuple[list, dict]:
+        """Journal entries for [start, end) and the time-with-us summary."""
+        entries = self.store.journal_between(start, end)
+        known = {c: self.store.first_seen(c) for c in self.settings.cats}
+        summary = summarize(
+            entries, self._stays(start, now), known, self.settings.cats, start, end, now
+        )
+        return entries, summary
+
+    def stats(self, start: datetime, end: datetime, now: datetime) -> dict:
+        """Departures, returns and home stays for [start, end), for the stats screen.
+
+        The browser buckets these by its own local hour, weekday and day, which keeps
+        daylight-saving changes right without the server needing a timezone database.
+        """
+        by_cat = self._stays(start, now)
+        return {
+            "trips": [
+                {"at": e.at.isoformat(), "kind": e.kind, "cat": e.cat}
+                for e in self.store.journal_trips_between(start, end)
+            ],
+            "stays": [
+                _stay_json(s)
+                for cat_stays in by_cat.values()
+                for s in cat_stays
+                if s.end > start and s.start < end
+            ],
+            "known_from": {
+                c: (t.isoformat() if (t := self.store.first_seen(c)) else None)
+                for c in self.settings.cats
+            },
+        }

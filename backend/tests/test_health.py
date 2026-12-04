@@ -32,6 +32,8 @@ def make_client(mock: bool = False, static_dir: str = "/nonexistent") -> TestCli
         night_start="21:00",
         night_end="07:00",
         night_dim_level=0.92,
+        away_grace_minutes=10,
+        nap_hours=24,
         data_dir=".",
         static_dir=static_dir,
         version="abc123",

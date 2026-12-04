@@ -1,50 +1,41 @@
-"""Best-guess presence for each cat, fused from both cameras.
+"""Where is each cat right now? Built on the home stays in timeline.py.
 
-Rules, kept simple on purpose:
-- The most recent identified sighting decides the state: seen inside means
-  inside, seen outside means outside.
-- Confidence starts high and decays with the time since that sighting. An
-  active sighting (Frigate is still tracking the cat) counts as "now".
-- Once confidence falls below `MIN_CONFIDENCE` the state becomes UNKNOWN,
-  but last-seen info is kept so the UI can say "last seen outside, 6h ago".
-- Unidentified cats (no name) never change anyone's state.
+HERE     in view on either camera right now
+RESTING  out of view, but last seen in the cat house: most likely napping
+NEARBY   just out of view outside; still counted as home for a few minutes
+AWAY     gone: last seen outside and not seen since
+UNKNOWN  never seen
 """
 
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from .models import Presence, Sighting, State, Where
-
-MIN_CONFIDENCE = 0.3
-
-# Confidence after a fresh sighting, and how long until it has halved.
-# Inside is stickier: a cat curled up in the box may go unseen for hours,
-# while a cat seen outside has probably moved on.
-_PROFILE = {
-    Where.INSIDE: (0.95, timedelta(hours=6)),
-    Where.OUTSIDE: (0.8, timedelta(hours=1)),
-}
+from .timeline import DEFAULT_RULES, Rules, stays
 
 
-def _confidence(s: Sighting, now: datetime) -> float:
-    base, half_life = _PROFILE[s.where]
-    age = timedelta(0) if s.active else max(now - s.at, timedelta(0))
-    return base * 0.5 ** (age / half_life)
+def presence_for(
+    cat: str, sightings: Iterable[Sighting], now: datetime, rules: Rules = DEFAULT_RULES
+) -> Presence:
+    mine = [s for s in sightings if s.cat and s.cat.lower() == cat.lower()]
+    cat_stays = stays(mine, cat, now, rules)
+    if not cat_stays:
+        return Presence(cat, State.UNKNOWN, None, None, None)
 
-
-def presence_for(cat: str, sightings: Iterable[Sighting], now: datetime) -> Presence:
-    mine = [s for s in sightings if s.cat and s.cat.lower() == cat.lower() and s.at <= now]
-    if not mine:
-        return Presence(cat, State.UNKNOWN, 0.0, None, None)
-
-    latest = max(mine, key=lambda s: (s.at, s.active))
-    confidence = _confidence(latest, now)
-    state = State(latest.where.value) if confidence >= MIN_CONFIDENCE else State.UNKNOWN
-    return Presence(cat, state, round(confidence, 3), latest.at, latest.where)
+    last = cat_stays[-1]
+    if not last.ongoing:
+        return Presence(cat, State.AWAY, last.left_at, last.last_seen, last.last_side)
+    if now - last.last_seen <= rules.here_window:
+        state = State.HERE
+    elif last.last_side is Where.INSIDE:
+        state = State.RESTING
+    else:
+        state = State.NEARBY
+    return Presence(cat, state, last.start, last.last_seen, last.last_side)
 
 
 def presence_all(
-    cats: Iterable[str], sightings: Iterable[Sighting], now: datetime
+    cats: Iterable[str], sightings: Iterable[Sighting], now: datetime, rules: Rules = DEFAULT_RULES
 ) -> list[Presence]:
     sightings = list(sightings)
-    return [presence_for(c, sightings, now) for c in cats]
+    return [presence_for(c, sightings, now, rules) for c in cats]

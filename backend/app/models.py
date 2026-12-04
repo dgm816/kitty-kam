@@ -11,9 +11,11 @@ class Where(StrEnum):
 
 
 class State(StrEnum):
-    INSIDE = "inside"
-    OUTSIDE = "outside"
-    UNKNOWN = "unknown"
+    HERE = "here"  # in view right now
+    RESTING = "resting"  # out of view, but last seen in the cat house: probably napping
+    NEARBY = "nearby"  # just out of view outside; still counts as home for a few minutes
+    AWAY = "away"
+    UNKNOWN = "unknown"  # never seen
 
 
 @dataclass(frozen=True)
@@ -38,9 +40,13 @@ class Sighting:
 class Presence:
     cat: str
     state: State
-    confidence: float  # 0..1, best guess
+    since: datetime | None  # when this home stay began, or when the cat left
     last_seen: datetime | None
     last_seen_where: Where | None
+
+    @property
+    def is_home(self) -> bool:
+        return self.state in (State.HERE, State.RESTING, State.NEARBY)
 
 
 @dataclass(frozen=True)

@@ -31,6 +31,9 @@ class Rules:
         return self.nap_limit if last_side is Where.INSIDE else self.outside_grace
 
 
+DEFAULT_RULES = Rules()
+
+
 @dataclass(frozen=True)
 class Stay:
     cat: str
@@ -80,7 +83,7 @@ def _chunks(sightings: Iterable[Sighting], cat: str, now: datetime) -> list[_Chu
 
 
 def stays(
-    sightings: Iterable[Sighting], cat: str, now: datetime, rules: Rules = Rules()
+    sightings: Iterable[Sighting], cat: str, now: datetime, rules: Rules = DEFAULT_RULES
 ) -> list[Stay]:
     """The cat's stays at home, oldest first. The last one is ongoing if it is still home."""
     chunks = _chunks(sightings, cat, now)

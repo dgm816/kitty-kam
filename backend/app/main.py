@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -13,7 +14,7 @@ from .auth import router as auth_router
 from .cameras import check_cameras, warn_about_problems
 from .config import Settings
 from .frigate import FrigateClient
-from .journal import MANUAL_KINDS, summarize
+from .journal import MANUAL_KINDS
 from .live import router as live_router
 from .models import JournalEntry
 from .mqtt import MqttListener
@@ -57,6 +58,16 @@ def create_app(
         frigate = FrigateClient(settings)
     mqtt_listener: MqttListener | None = None
 
+    async def keep_journal_current() -> None:
+        # Time passing changes the journal even with no new events: a cat last seen outside
+        # becomes "away" once its grace period is up.
+        while True:
+            await asyncio.sleep(60)
+            try:
+                tracker.sync_journal()
+            except Exception:
+                log.exception("journal sync failed")
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         nonlocal mqtt_listener
@@ -74,7 +85,9 @@ def create_app(
                 # Frigate being down at startup must not stop the app; MQTT fills in later.
                 log.exception("backfill from Frigate failed")
             warn_about_problems(await check_cameras(settings, frigate))
+        keeper = asyncio.create_task(keep_journal_current())
         yield
+        keeper.cancel()
         if mqtt_listener:
             mqtt_listener.stop()
         if frigate:
@@ -126,7 +139,7 @@ def create_app(
             {
                 "cat": p.cat,
                 "state": p.state.value,
-                "confidence": p.confidence,
+                "since": _iso(p.since),
                 "last_seen": _iso(p.last_seen),
                 "last_seen_where": p.last_seen_where.value if p.last_seen_where else None,
             }
@@ -154,30 +167,17 @@ def create_app(
             raise HTTPException(422, "start and end need a timezone (use ISO 8601 with Z)")
         if not start < end <= start + timedelta(days=32):
             raise HTTPException(422, "end must be after start, within 32 days")
-        entries = store.journal_between(start, end)
-        before = {c: store.journal_last_auto_before(c, start) for c in settings.cats}
-        summary = summarize(entries, settings.cats, start, end, datetime.now(UTC), before)
+        entries, summary = tracker.day_summary(start, end, datetime.now(UTC))
         return {"entries": [_entry(e) for e in entries], "summary": summary}
 
     @app.get("/api/trips")
     def trips(start: datetime, end: datetime) -> dict:
-        """Arrivals and departures in [start, end), for the stats screen.
-
-        The browser buckets them by its own local hour and weekday, which keeps daylight-saving
-        changes right without the server needing a timezone database.
-        """
+        """Departures, returns and home stays in [start, end), for the stats screen."""
         if start.tzinfo is None or end.tzinfo is None:
             raise HTTPException(422, "start and end need a timezone (use ISO 8601 with Z)")
         if not start < end <= start + timedelta(days=366):
             raise HTTPException(422, "end must be after start, within 366 days")
-        first = store.journal_first_auto_at()
-        return {
-            "trips": [
-                {"at": e.at.isoformat(), "kind": e.kind, "cat": e.cat}
-                for e in store.journal_trips_between(start, end)
-            ],
-            "first_at": first.isoformat() if first else None,
-        }
+        return tracker.stats(start, end, datetime.now(UTC))
 
     @app.post("/api/journal", status_code=201)
     def add_journal_entry(body: NewEntry) -> dict:

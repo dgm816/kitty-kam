@@ -19,9 +19,10 @@ def test_mock_mode_seeds_on_startup_and_shows_a_plausible_now():
     settings = make_client(mock=True).app.state.settings
     with TestClient(create_app(settings, store=Store(":memory:"))) as client:
         by_cat = {p["cat"]: p for p in client.get("/api/presence").json()}
-    assert by_cat["Pete"]["state"] == "inside"
-    assert by_cat["Pedro"]["state"] == "outside"
-    assert by_cat["Pete"]["last_seen"] is not None
+    assert by_cat["Pete"]["state"] == "here"  # asleep in view
+    assert by_cat["Pedro"]["state"] == "away"  # wandered off a little while ago
+    assert by_cat["Pete"]["since"] is not None and by_cat["Pedro"]["last_seen"] is not None
+    assert "confidence" not in by_cat["Pete"]
 
 
 def test_sightings_endpoint_respects_the_hours_window():

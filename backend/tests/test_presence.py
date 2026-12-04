@@ -1,65 +1,89 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.models import Sighting, State, Where
 from app.presence import presence_all, presence_for
 
-NOW = datetime(2026, 12, 20, 15, 0)
+T0 = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+IN, OUT = Where.INSIDE, Where.OUTSIDE
 
 
-def seen(cat, where, minutes_ago=0, active=False):
-    return Sighting(cat, where, NOW - timedelta(minutes=minutes_ago), active)
+def at(minutes: float) -> datetime:
+    return T0 + timedelta(minutes=minutes)
 
 
-def test_no_sightings_is_unknown():
-    p = presence_for("Pete", [], NOW)
-    assert p.state is State.UNKNOWN and p.last_seen is None and p.confidence == 0
+def seen(cat, where, start, end=None, active=False):
+    end = start + 1 if end is None else end
+    return Sighting(cat, where, at(end), active, f"{cat}-{where}-{start}", at(start))
 
 
-def test_recent_indoor_sighting_means_inside():
-    p = presence_for("Pete", [seen("Pete", Where.INSIDE, 5)], NOW)
-    assert p.state is State.INSIDE and p.confidence > 0.9
+def state(sightings, now_minutes, cat="Pete"):
+    return presence_for(cat, sightings, at(now_minutes))
 
 
-def test_latest_sighting_wins_when_cat_goes_out():
-    sightings = [seen("Pete", Where.INSIDE, 30), seen("Pete", Where.OUTSIDE, 2)]
-    assert presence_for("Pete", sightings, NOW).state is State.OUTSIDE
+def test_a_cat_never_seen_is_unknown():
+    p = state([], 0)
+    assert p.state is State.UNKNOWN and p.last_seen is None and p.since is None
+    assert not p.is_home
 
 
-def test_latest_sighting_wins_when_cat_comes_home():
-    sightings = [seen("Pete", Where.OUTSIDE, 30), seen("Pete", Where.INSIDE, 2)]
-    assert presence_for("Pete", sightings, NOW).state is State.INSIDE
+def test_a_cat_frigate_is_tracking_right_now_is_here():
+    p = state([seen("Pete", IN, 0, 30, active=True)], 30)
+    assert p.state is State.HERE and p.is_home
+    assert p.since == at(0)
 
 
-def test_outside_sighting_goes_stale_much_faster_than_inside():
-    outside = presence_for("Pete", [seen("Pete", Where.OUTSIDE, 4 * 60)], NOW)
-    inside = presence_for("Pete", [seen("Pete", Where.INSIDE, 4 * 60)], NOW)
-    assert outside.state is State.UNKNOWN
-    assert inside.state is State.INSIDE
+def test_a_sighting_that_just_ended_still_counts_as_here_for_a_moment():
+    sightings = [seen("Pete", IN, 0, 30)]
+    assert state(sightings, 31).state is State.HERE  # a minute ago
+    assert state(sightings, 40).state is State.RESTING  # ten minutes ago
 
 
-def test_stale_state_keeps_last_seen_details():
-    p = presence_for("Pete", [seen("Pete", Where.OUTSIDE, 8 * 60)], NOW)
+def test_out_of_view_after_being_inside_means_resting_even_for_many_hours():
+    p = state([seen("Pete", IN, 0, 30)], 10 * 60)
+    assert p.state is State.RESTING and p.is_home
+    assert p.last_seen == at(30) and p.last_seen_where is IN
+    assert p.since == at(0)  # the stay began at the first sighting
+
+
+def test_resting_is_only_assumed_for_so_long():
+    p = state([seen("Pete", IN, 0, 30)], 30 + 25 * 60)  # 25 hours later
+    assert p.state is State.AWAY and not p.is_home
+    assert p.last_seen == at(30) and p.last_seen_where is IN
+
+
+def test_just_out_of_view_outside_is_nearby_and_then_away_from_when_last_seen():
+    sightings = [seen("Pete", OUT, 0, 5)]
+    assert state(sightings, 10).state is State.NEARBY  # within the 10-minute grace
+    gone = state(sightings, 60)
+    assert gone.state is State.AWAY
+    assert gone.since == at(5)  # away from when we last saw it, not from when we noticed
+    assert gone.last_seen_where is OUT
+
+
+def test_a_cat_away_for_days_is_still_reported_with_when_it_was_last_seen():
+    p = state([seen("Pete", OUT, 0, 5)], 3 * 24 * 60)
+    assert p.state is State.AWAY and p.last_seen == at(5)
+
+
+def test_coming_back_after_being_away_starts_a_new_stay():
+    sightings = [seen("Pete", OUT, 0, 5), seen("Pete", OUT, 600, 602, active=True)]
+    p = state(sightings, 602)
+    assert p.state is State.HERE and p.since == at(600)
+
+
+def test_both_cameras_count_as_home():
+    # Seen outside, then in: one stay, no "away" in between.
+    sightings = [seen("Pete", OUT, 0, 5), seen("Pete", IN, 8, 20, active=True)]
+    p = state(sightings, 20)
+    assert p.state is State.HERE and p.since == at(0)
+
+
+def test_unidentified_cats_say_nothing_about_a_named_cat():
+    p = state([seen(None, IN, 0, 30, active=True)], 30)
     assert p.state is State.UNKNOWN
-    assert p.last_seen_where is Where.OUTSIDE and p.last_seen == NOW - timedelta(hours=8)
 
 
-def test_active_sighting_counts_as_now():
-    # Tracked for hours (sleeping in view): still fully confident.
-    old_but_active = Sighting("Pete", Where.INSIDE, NOW - timedelta(hours=10), active=True)
-    assert presence_for("Pete", [old_but_active], NOW).confidence == 0.95
-
-
-def test_unidentified_cat_does_not_change_state():
-    sightings = [seen("Pete", Where.INSIDE, 20), seen(None, Where.OUTSIDE, 1)]
-    assert presence_for("Pete", sightings, NOW).state is State.INSIDE
-
-
-def test_cats_are_tracked_independently_and_names_are_case_insensitive():
-    sightings = [seen("pete", Where.INSIDE, 5), seen("Pedro", Where.OUTSIDE, 5)]
-    result = {p.cat: p.state for p in presence_all(["Pete", "Pedro"], sightings, NOW)}
-    assert result == {"Pete": State.INSIDE, "Pedro": State.OUTSIDE}
-
-
-def test_future_sightings_are_ignored():
-    future = Sighting("Pete", Where.INSIDE, NOW + timedelta(minutes=5))
-    assert presence_for("Pete", [future], NOW).state is State.UNKNOWN
+def test_cats_are_independent_and_names_ignore_case():
+    sightings = [seen("pete", IN, 0, 30, active=True), seen("Pedro", OUT, 0, 5)]
+    result = {p.cat: p.state for p in presence_all(["Pete", "Pedro"], sightings, at(60))}
+    assert result == {"Pete": State.HERE, "Pedro": State.AWAY}

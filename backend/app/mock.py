@@ -6,46 +6,79 @@ from datetime import datetime, timedelta
 from .models import Sighting, Where
 from .store import Store
 
+IN, OUT = Where.INSIDE, Where.OUTSIDE
+
 
 def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> None:
-    """Fill the store with a month of comings and goings, ending in a plausible 'now'.
+    """Fill the store with a month of cats at home, with a plausible 'now'.
 
-    Deterministic, so screenshots and tests are repeatable.
+    Cats sleep in the cat house (the camera is sometimes blocked), step out, wander off for
+    a few hours, and come back. The second cat disappears for two days once. Deterministic,
+    so screenshots and tests are repeatable.
     """
     rng = random.Random(42)
     n = 0
     # Local time, so "out at 7 AM" reads as 7 AM on the screen. (Set TZ on the container for yours.)
     now = now.astimezone()
 
-    def add(cat: str, where: Where, at: datetime, active: bool = False) -> None:
+    def add(cat: str, where: Where, start: datetime, end: datetime, active: bool = False) -> None:
         nonlocal n
         n += 1
-        store.upsert(Sighting(cat, where, at, active, event_id=f"mock-{n}"))
+        store.upsert(Sighting(cat, where, end, active, f"mock-{n}", start))
 
     for i, cat in enumerate(cats):
+        # Days (counted back from today) this cat is away entirely, if any.
+        gone = {days - 18, days - 19} if i == 1 and days > 22 else set()
         for d in range(days, 0, -1):
-            day = (now - timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
-            weekend = day.weekday() >= 5
-            # Out in the morning, back for an afternoon nap, out again in the evening.
-            # Weekends start later, the second cat is a little slower, and rainy days
-            # (about one in six) skip the evening trip.
-            trips = [(9 if weekend else 7, 13 if weekend else 11)]
-            if rng.random() > 1 / 6:
-                trips.append((16, 19))
-            for start_h, end_h in trips:
-                out = day + timedelta(hours=start_h + i * 0.5, minutes=rng.randint(0, 75))
-                back = day + timedelta(hours=end_h + i * 0.5, minutes=rng.randint(0, 75))
-                add(cat, Where.INSIDE, out - timedelta(minutes=2))
-                add(cat, Where.OUTSIDE, out)
-                add(cat, Where.OUTSIDE, back - timedelta(minutes=1))
-                add(cat, Where.INSIDE, back)
+            if d in gone:
+                continue
+            midnight = (now - timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
 
-    # Right now: the first cat is curled up inside, the others were out recently.
+            def at(minutes: float, midnight: datetime = midnight) -> datetime:
+                return midnight + timedelta(minutes=minutes)
+
+            weekend = midnight.weekday() >= 5
+            returning = (d + 1) in gone  # first day back: starts with a glimpse outside
+            leaving = (d - 1) in gone  # the evening before: last seen walking out
+            wake = 420 + 45 * i + rng.randint(0, 60) + (120 if weekend else 0)
+
+            if returning:
+                back = 600 + rng.randint(0, 120)
+            else:
+                # Asleep in the cat house, with a gap where the cat blocks the camera.
+                add(cat, IN, at(0), at(180))
+                add(cat, IN, at(225), at(wake))
+                add(cat, OUT, at(wake + 5), at(wake + 7))  # steps out and wanders off
+                back = wake + 7 + rng.randint(120, 210)
+            add(cat, OUT, at(back), at(back + 2))
+            settle = back + 4
+
+            def nap(until: float, settle: int = settle, at=at, cat: str = cat) -> None:
+                add(cat, IN, at(settle), at(min(settle + 100, until)))
+                if settle + 140 < until:  # blocked-camera gap, then more napping
+                    add(cat, IN, at(settle + 140), at(until))
+
+            if leaving:
+                nap(1077)
+                add(cat, OUT, at(1080), at(1082))  # last seen leaving; gone for two days
+                continue
+            if rng.random() > 1 / 6:  # evening outing (skipped about one day in six)
+                leave = 1020 + rng.randint(0, 60)
+                nap(leave - 3)
+                add(cat, OUT, at(leave), at(leave + 2))
+                home = leave + 2 + rng.randint(90, 150)
+                add(cat, OUT, at(home), at(home + 2))
+                add(cat, IN, at(home + 4), at(1439))
+            else:
+                nap(1439)
+
+    # Right now: the first cat is asleep in view, the others wandered off a little while ago.
     for i, cat in enumerate(cats):
         if i == 0:
-            add(cat, Where.INSIDE, now, active=True)
+            add(cat, IN, now - timedelta(hours=2), now, active=True)
         else:
-            add(cat, Where.OUTSIDE, now - timedelta(minutes=10 + 15 * i))
+            add(cat, IN, now - timedelta(hours=9), now - timedelta(minutes=70))
+            add(cat, OUT, now - timedelta(minutes=65), now - timedelta(minutes=62))
 
     # A few days of tapped entries, so the journal looks lived in.
     for d in range(days, 0, -1):

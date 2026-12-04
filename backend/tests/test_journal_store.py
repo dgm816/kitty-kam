@@ -72,13 +72,21 @@ def test_sync_never_touches_tapped_entries_or_entries_before_the_window():
     assert sorted(kinds) == ["fed", "left"]
 
 
-def test_last_automatic_entry_before_a_moment():
+def test_latest_sighting_and_first_seen_for_a_cat_ignore_case_and_other_cats():
     store = Store(":memory:")
-    store.journal_add(NOW - timedelta(hours=5), "left", "Pete", "auto")
-    store.journal_add(NOW - timedelta(hours=1), "arrived", "Pete", "auto")
-    assert store.journal_last_auto_before("Pete", NOW - timedelta(hours=2)) == "left"
-    assert store.journal_last_auto_before("Pete", NOW) == "arrived"
-    assert store.journal_last_auto_before("Pedro", NOW) is None
+    old = NOW - timedelta(days=3)
+    store.upsert(Sighting("Pete", Where.INSIDE, old, False, "a", old - timedelta(minutes=5)))
+    store.upsert(Sighting("pete", Where.OUTSIDE, NOW, False, "b", NOW - timedelta(minutes=1)))
+    store.upsert(Sighting("Pedro", Where.INSIDE, NOW, False, "c", NOW))
+    assert store.latest_for("PETE").event_id == "b"
+    assert store.first_seen("Pete") == old - timedelta(minutes=5)
+    assert store.latest_for("Nobody") is None and store.first_seen("Nobody") is None
+
+
+def test_first_seen_falls_back_to_last_seen_when_there_is_no_start_time():
+    store = Store(":memory:")
+    store.upsert(Sighting("Pete", Where.INSIDE, NOW, False, "a", None))
+    assert store.first_seen("Pete") == NOW
 
 
 def test_started_time_is_kept_from_the_first_sighting_of_an_event(tmp_path):
