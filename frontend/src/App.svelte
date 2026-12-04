@@ -2,12 +2,18 @@
   import { views, type ViewId } from './lib/nav';
   import { ambient } from './lib/ambient.svelte';
   import { getHealth, getMe, getSettings, logout, setUnauthorizedHandler, type Me } from './lib/api';
+  import { install } from './lib/install.svelte';
   import { presence } from './lib/presence.svelte';
+  import { registerServiceWorker } from './lib/pwa';
+  import { sound } from './lib/sound.svelte';
   import { watchForNewVersion } from './lib/version';
   import Ambient from './views/Ambient.svelte';
+  import InstallBanner from './views/InstallBanner.svelte';
   import Journal from './views/Journal.svelte';
   import Live from './views/Live.svelte';
   import Login from './views/Login.svelte';
+  import Offline from './views/Offline.svelte';
+  import Settings from './views/Settings.svelte';
   import WhosHome from './views/WhosHome.svelte';
   import Stats from './views/Stats.svelte';
 
@@ -25,7 +31,7 @@
   let version = $state('');
 
   // 'checking' until we know whether a login is needed; the app never flashes behind it.
-  let gate: 'checking' | 'login' | 'ok' = $state('checking');
+  let gate: 'checking' | 'login' | 'ok' | 'offline' = $state('checking');
   let me: Me | null = $state(null);
 
   async function checkAccess() {
@@ -33,11 +39,19 @@
       me = await getMe();
       gate = me.authenticated ? 'ok' : 'login';
     } catch {
-      gate = 'login'; // server unreachable: show the form, which reports errors itself
+      gate = 'offline'; // can't reach the server: say so, and keep trying (see below)
     }
   }
   setUnauthorizedHandler(() => (gate = 'login'));
   checkAccess();
+
+  // While the server is unreachable (it is restarting, or the connection dropped) keep retrying,
+  // so the kiosk recovers by itself the moment it is back.
+  $effect(() => {
+    if (gate !== 'offline') return;
+    const retry = setInterval(checkAccess, 5000);
+    return () => clearInterval(retry);
+  });
 
   async function signOut() {
     await logout();
@@ -51,6 +65,8 @@
     })
     .catch(() => {});
   watchForNewVersion();
+  install.start();
+  registerServiceWorker();
 
   // Testing aids: ?idle=15 dims after 15 seconds; ?demo=1 fakes a cat arriving or leaving
   // (every 30 seconds, or ?demo=10 for every 10) so wake-up and toasts can be seen.
@@ -69,6 +85,7 @@
 
     const stopListening = presence.onChange(({ cat, state }) => {
       ambient.wakeForEvent();
+      if (state === 'back') void sound.chime();
       ambient.showToast(state === 'back' ? '🏠' : '🌳', state === 'back' ? `${cat} is back!` : `${cat} wandered off`);
     });
 
@@ -81,7 +98,11 @@
       }, demoEvery * 1000);
     }
 
+    const unlockAudio = () => sound.enabled && sound.unlock();
+    window.addEventListener('pointerdown', unlockAudio);
+
     return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
       presence.stop();
       ambient.stop();
       stopListening();
@@ -90,10 +111,13 @@
   });
 </script>
 
-{#if gate === 'login'}
+{#if gate === 'offline'}
+  <Offline onretry={checkAccess} />
+{:else if gate === 'login'}
   <Login onsuccess={checkAccess} />
 {:else if gate === 'ok'}
 <Ambient />
+<InstallBanner />
 <div class="shell">
   <nav aria-label="Main">
     {#each views as v (v.id)}
@@ -113,10 +137,11 @@
       <WhosHome />
     {:else if current === 'journal'}
       <Journal />
-    {:else}
+    {:else if current === 'stats'}
       <Stats />
+    {:else}
+      <Settings {me} {version} onsignout={signOut} />
     {/if}
-    {#if me?.via === 'session'}<button class="signout" onclick={signOut}>Log out</button>{/if}
   </main>
 </div>
 {/if}
@@ -148,12 +173,6 @@
   .icon { font-size: 2rem; line-height: 1; }
   .text { font-size: 0.8rem; font-weight: 600; text-align: center; }
   main { position: relative; padding: 16px; min-width: 0; min-height: 0; }
-
-  .signout {
-    position: absolute; bottom: 12px; right: 16px; z-index: 1;
-    padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
-    background: rgb(0 0 0 / 0.55); color: var(--muted); font-size: 0.8rem;
-  }
 
   /* Phone portrait: nav moves to the bottom. */
   @media (max-width: 720px), (orientation: portrait) {
