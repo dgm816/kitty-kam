@@ -1,3 +1,5 @@
+import type { PushPrefs } from './push';
+
 export interface Health {
   status: string;
   mock: boolean;
@@ -144,4 +146,49 @@ export async function getTrips(start: Date, end: Date): Promise<TripsData> {
   const res = await api(`/api/trips?${query}`);
   if (!res.ok) throw new Error(`trips failed: ${res.status}`);
   return res.json();
+}
+
+export interface PushConfig {
+  public_key: string;
+  cats: string[];
+  defaults: PushPrefs;
+}
+
+export async function getPushConfig(): Promise<PushConfig> {
+  const res = await api('/api/push/config');
+  if (!res.ok) throw new Error(`push config failed: ${res.status}`);
+  return res.json();
+}
+
+export async function getPushSubscription(
+  endpoint: string,
+): Promise<{ subscribed: boolean; prefs: PushPrefs | null }> {
+  const res = await api(`/api/push/subscription?${new URLSearchParams({ endpoint })}`);
+  if (!res.ok) throw new Error(`push state failed: ${res.status}`);
+  return res.json();
+}
+
+async function pushCall(method: string, path: string, body: unknown): Promise<Response> {
+  return api(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+export async function subscribePush(sub: PushSubscriptionJSON, prefs: PushPrefs): Promise<PushPrefs> {
+  const res = await pushCall('POST', '/api/push/subscribe', { endpoint: sub.endpoint, keys: sub.keys, prefs });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `subscribe failed: ${res.status}`);
+  return (await res.json()).prefs;
+}
+
+export async function setPushPrefs(endpoint: string, prefs: PushPrefs): Promise<PushPrefs> {
+  const res = await pushCall('PUT', '/api/push/prefs', { endpoint, prefs });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `save failed: ${res.status}`);
+  return (await res.json()).prefs;
+}
+
+export async function unsubscribePush(endpoint: string): Promise<void> {
+  await pushCall('POST', '/api/push/unsubscribe', { endpoint });
+}
+
+export async function testPush(endpoint: string): Promise<boolean> {
+  const res = await pushCall('POST', '/api/push/test', { endpoint });
+  return res.ok && (await res.json()).sent === true;
 }
