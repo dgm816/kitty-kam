@@ -82,6 +82,15 @@ def test_login_sets_a_long_lived_cookie_that_holds_no_user_data():
     assert "kitty" not in token and "." not in token  # opaque, not a signed payload
 
 
+def test_me_tells_you_what_the_server_sees_of_the_connection():
+    direct = client_at(LAN).get("/api/me").json()
+    assert direct["client_ip"] == "10.1.2.3" and direct["proxied"] is False
+    client = client_at(LAN)
+    via_proxy = client.get("/api/me", headers={"X-Forwarded-For": "198.51.100.7"}).json()
+    assert via_proxy["proxied"] is True and via_proxy["authenticated"] is False
+    assert via_proxy["client_ip"] is None  # nothing about the connection for someone not signed in
+
+
 def test_only_a_hash_of_the_cookie_is_stored():
     store = Store(":memory:")
     client = client_at(REMOTE, store=store)

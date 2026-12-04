@@ -359,6 +359,9 @@ def router(auth: Auth) -> APIRouter:
             "authenticated": access is not None,
             "via": access.via if access else None,
             "readonly": bool(access and access.readonly),
+            # What the server sees of this connection: why am I (not) asked to sign in?
+            "client_ip": auth.client_ip(request.scope) if access else None,
+            "proxied": auth.is_proxied(request.scope),
             # Only a guest has a fixed end worth showing; a device's just keeps sliding.
             "expires_at": session.hard_expires.isoformat()
             if session and session.kind == "guest"

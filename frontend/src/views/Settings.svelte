@@ -141,6 +141,11 @@
     {:else}
       <p>Sign-in is turned off.</p>
     {/if}
+    {#if me?.client_ip}
+      <p class="hint">
+        Connected from {me.client_ip}, {me.proxied ? 'through the proxy' : 'directly'}.
+      </p>
+    {/if}
     <p class="hint">Version {version || 'dev'}</p>
   </div>
 </section>

@@ -23,6 +23,9 @@ export interface Me {
   via: 'open' | 'lan' | 'session' | null;
   /** A view-only guest: can look, can't change anything. */
   readonly: boolean;
+  /** The address the server sees (behind the proxy, the one the proxy saw), and whether it came via a proxy. */
+  client_ip: string | null;
+  proxied: boolean;
   /** When a guest's access ends (it is never extended); null for everyone else. */
   expires_at: string | null;
 }
