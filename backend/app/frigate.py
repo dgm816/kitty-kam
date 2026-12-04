@@ -61,6 +61,25 @@ class FrigateClient:
             params["after"] = after
         return (await self.get("/api/events", **params)).json()
 
+    async def events_for(self, sub_label: str, limit: int = 8) -> list[dict]:
+        """The newest saved events Frigate named `sub_label`, with their snapshots."""
+        return (
+            await self.get("/api/events", sub_label=sub_label, has_snapshot=1, limit=limit)
+        ).json()
+
+    async def event_snapshot(self, event_id: str, height: int = 360) -> bytes:
+        """A clean crop of the animal in an event: no bounding box, no label, no timestamp."""
+        return (
+            await self.get(
+                f"/api/events/{event_id}/snapshot.jpg",
+                crop=1,
+                height=height,
+                quality=80,
+                bbox=0,
+                timestamp=0,
+            )
+        ).content
+
     async def latest_jpg(self, camera: str, height: int | None = None) -> bytes:
         params = {"h": height} if height else {}
         return (await self.get(f"/api/{camera}/latest.jpg", **params)).content

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,7 @@ from .journal import MANUAL_KINDS
 from .live import router as live_router
 from .models import JournalEntry
 from .mqtt import MqttListener
+from .photos import PhotoService
 from .push import DEFAULT_PREFS, PushService, clean_prefs, is_push_service
 from .store import Store
 from .tracker import Tracker
@@ -86,6 +87,7 @@ def create_app(
     tracker.on_new_entries = push.notify_entries
     if frigate is None and not settings.mock:
         frigate = FrigateClient(settings)
+    photos = PhotoService(frigate) if frigate else None
     mqtt_listener: MqttListener | None = None
 
     async def keep_journal_current() -> None:
@@ -180,6 +182,36 @@ def create_app(
             }
             for p in tracker.presence()
         ]
+
+    def _canonical_cat(name: str) -> str:
+        # Only our own cats' names ever reach Frigate, never whatever the URL says.
+        known = {c.lower(): c for c in settings.cats}
+        if name.lower() not in known:
+            raise HTTPException(404, "no such cat")
+        return known[name.lower()]
+
+    @app.get("/api/cats/{name}/photo")
+    async def cat_photo(name: str, request: Request) -> Response:
+        """The best recent snapshot of a cat, cropped to the cat."""
+        cat = _canonical_cat(name)
+        if photos is None:  # demo mode: no Frigate, so a drawn stand-in
+            return Response(
+                mock.avatar(cat, settings.cats),
+                media_type="image/svg+xml",
+                headers={"Cache-Control": "private, max-age=3600"},
+            )
+        try:
+            photo = await photos.photo(cat)
+        except Exception as exc:
+            log.warning("photo for %s failed: %s", cat, exc)
+            raise HTTPException(502, "could not reach Frigate") from exc
+        if photo is None:
+            raise HTTPException(404, "no photo of this cat yet")
+        etag = f'"{photo.event_id}"'
+        headers = {"ETag": etag, "Cache-Control": "private, max-age=120"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(photo.jpeg, media_type="image/jpeg", headers=headers)
 
     @app.get("/api/sightings")
     def sightings(hours: int = Query(24, ge=1, le=24 * 30)) -> list[dict]:

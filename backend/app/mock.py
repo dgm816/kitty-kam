@@ -106,3 +106,25 @@ def seed(store: Store, cats: tuple[str, ...], now: datetime, days: int = 30) -> 
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     if now - today > timedelta(hours=8):
         store.journal_add(today + timedelta(hours=7, minutes=40), "fed", None, "manual")
+
+
+_AVATAR_COLOURS = ("#ffb454", "#6fd08c", "#8e99c4", "#e88aa0")
+
+
+def avatar(cat: str, cats: tuple[str, ...]) -> str:
+    """A drawn stand-in for a cat's photo in demo mode: a paw print, one colour per cat."""
+    colour = (
+        _AVATAR_COLOURS[list(cats).index(cat) % len(_AVATAR_COLOURS)] if cat in cats else "#ffb454"
+    )
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+        '<rect width="512" height="512" fill="#1d2230"/>'
+        f'<g fill="{colour}">'
+        '<path d="M256 296c-58 0-108 46-108 98 0 38 32 58 66 54 18-2 28-6 42-6'
+        's24 4 42 6c34 4 66-16 66-54 0-52-50-98-108-98z"/>'
+        '<ellipse cx="148" cy="258" rx="38" ry="52" transform="rotate(-22 148 258)"/>'
+        '<ellipse cx="214" cy="190" rx="40" ry="56" transform="rotate(-8 214 190)"/>'
+        '<ellipse cx="298" cy="190" rx="40" ry="56" transform="rotate(8 298 190)"/>'
+        '<ellipse cx="364" cy="258" rx="38" ry="52" transform="rotate(22 364 258)"/>'
+        "</g></svg>"
+    )
