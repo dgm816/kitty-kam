@@ -37,9 +37,35 @@ Set **Login password** in the template (and optionally the user, default `kitty`
 - Anything that arrives through Nginx Proxy Manager is **always** asked to log in, even a device
   on your LAN, because requests that carry proxy headers are never treated as local. This is
   deliberate: NPM itself sits on your LAN, so trusting its address would let the whole internet in.
-- A successful login lasts 60 days on that device. The session key is stored in the appdata folder,
-  so restarts and updates don't log anyone out.
+- A login lasts 30 days from the last time the device was used, so a phone in regular use stays signed
+  in, up to a hard limit of one year, after which it asks again. Sessions are stored in the database, so
+  restarts and updates don't sign anyone out.
+- **Changing the password signs everyone out**, including pending links. That is the "someone has it"
+  button.
 - With no password set, login is off. Don't expose the app through NPM until you set one.
+
+### Admin page (home network only)
+
+Open `http://<unraid-host>:8000/admin` from a device on your LAN. It is not linked from the app, and
+it does not exist (404) when reached through NPM or from outside, even if you are signed in. From it you can:
+
+- see who is signed in (device, last used, when it ends) and **sign out** one device or **everyone**;
+- **Add my device**: a QR code or link that signs in one device, once, within 10 minutes;
+- **Guest link**: a link for a friend that lasts minutes, hours or days (up to 30), view-only by default.
+  The clock starts when they open it and is never extended.
+
+Set `KITTY_PUBLIC_URL` (for example `https://kitty-kam.example.com`) so those links point at the https
+address, not the LAN one you are looking at the admin page on. If you reach the admin page by a custom
+DNS name rather than an IP or a plain name like `tower`, add it to `KITTY_ADMIN_HOSTS`.
+
+**Monitoring** (Uptime Kuma, a keyword or JSON query monitor): `GET /admin/stats.json` on the LAN address returns
+`sessions_active`, `guests_active`, `new_logins_1h`, `new_logins_24h`, `failed_logins_24h` and
+`last_login_at`. For example, alert when `new_logins_1h` is above 0 (a new device signed in), or
+`failed_logins_24h` climbs.
+
+**iPhone:** the home screen app keeps its cookies separate from Safari's, and a QR code opens in Safari. So on
+an iPhone, install the app first (Share, Add to Home Screen) and sign in there with the password. A QR code or
+guest link is best for a browser tab (a friend looking for a few hours). This is untested on a real iPhone.
 
 **Existing container:** editing a container does not pull in new template fields. Either delete it
 and re-add it from the updated template, or edit it and use **Add another Path, Port, Variable,
