@@ -15,7 +15,7 @@ KEYS = {"p256dh": "BPhoneKey_-abc123", "auth": "authSecret_-xyz"}
 
 def api(tmp_path, peer=("10.1.2.3", 5000), password="", sender=None):
     settings = replace(
-        make_client().app.state.settings, data_dir=str(tmp_path), auth_password=password, secret="s"
+        make_client().app.state.settings, data_dir=str(tmp_path), auth_password=password
     )
     store = Store(":memory:")
     sender = sender or FakeSender()

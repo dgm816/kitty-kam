@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitty Kam admin</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d12; --card:#151923; --line:#242a3a; --text:#e9ecf3; --muted:#8b93a7; --accent:#ffb454; --bad:#ff8a80; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,sans-serif; max-width:920px; }
+  h1 { margin:0 0 4px; font-size:1.5rem } h2 { margin:0 0 12px; font-size:1.1rem }
+  .note, .muted { color:var(--muted) } .note { margin:0 0 20px }
+  section { background:var(--card); border-radius:14px; padding:16px 18px; margin-bottom:16px }
+  .stats { display:flex; flex-wrap:wrap; gap:10px 28px } .stats b { display:block; font-size:1.6rem }
+  table { width:100%; border-collapse:collapse } th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { color:var(--muted); font-weight:600; font-size:.85rem }
+  button, input, select { font:inherit; color:var(--text); background:#1d2230; border:1px solid var(--line); border-radius:10px; padding:8px 14px }
+  button { cursor:pointer } button:hover { border-color:var(--accent) } button.danger { color:var(--bad) }
+  input[type=number] { width:5em } input[type=checkbox] { vertical-align:middle }
+  form, .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px }
+  #qr svg { width:220px; height:220px; background:#fff; border-radius:8px } code { word-break:break-all; font-size:.85rem }
+  .warn { color:var(--accent) } ul { margin:0; padding-left:1.1em } li { margin:3px 0 }
+</style>
+</head>
+<body>
+<h1>Kitty Kam admin</h1>
+<p class="note">Only reachable from your home network.</p>
+
+<section><div class="stats" id="stats"></div></section>
+
+<section>
+  <h2>Signed in</h2>
+  <table><thead><tr><th>Device</th><th>Type</th><th>Last used</th><th>Ends</th><th></th></tr></thead><tbody id="sessions"></tbody></table>
+  <p class="muted" id="none" hidden>Nobody is signed in with a session.</p>
+  <div class="row"><button class="danger" id="all">Sign out everywhere</button><span class="muted">Everyone has to sign in again. Changing the password does this too.</span></div>
+</section>
+
+<section>
+  <h2>Let someone in</h2>
+  <div class="row"><button id="device">Add my device (QR code)</button><span class="muted">Works once, for 10 minutes.</span></div>
+  <form id="guest">
+    <span>Guest for</span>
+    <input type="number" id="amount" value="3" min="1" max="999" required>
+    <select id="unit"><option value="60">minutes</option><option value="3600" selected>hours</option><option value="86400">days</option></select>
+    <label><input type="checkbox" id="ro" checked> view only</label>
+    <input id="label" placeholder="Name (optional)" maxlength="40">
+    <button>Create guest link</button>
+  </form>
+  <p class="muted">A guest's time starts when they open the link and is never extended.</p>
+  <div id="invite" hidden>
+    <div id="qr"></div>
+    <p><code id="url"></code></p>
+    <p class="muted" id="when"></p>
+    <p class="warn" id="warn" hidden>KITTY_PUBLIC_URL isn't set, so this link uses the address you opened this page on. Set it so links work from outside.</p>
+  </div>
+</section>
+
+<section><h2>Recent activity</h2><ul id="events"></ul></section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const ago = (iso) => { const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  if (s < 90) return 'just now'; if (s < 5400) return Math.round(s / 60) + ' min ago';
+  if (s < 129600) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' d ago'; };
+const until = (iso) => { const s = (new Date(iso) - Date.now()) / 1000;
+  if (s < 5400) return 'in ' + Math.max(1, Math.round(s / 60)) + ' min'; if (s < 129600) return 'in ' + Math.round(s / 3600) + ' h';
+  return 'in ' + Math.round(s / 86400) + ' d'; };
+const KINDS = { login: 'Signed in', join: 'Joined by link', failed: 'Failed sign-in', password_changed: 'Password changed',
+  signed_out_everywhere: 'Signed everyone out', revoked: 'Signed one device out' };
+
+async function post(path, body = {}) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kitty-Admin': '1' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.status);
+  return res.json();
+}
+function cell(row, text, cls) { const td = row.insertCell(); td.textContent = text; if (cls) td.className = cls; return td; }
+
+async function load() {
+  const state = await (await fetch('/admin/api/state')).json();
+  const s = state.stats;
+  $('stats').replaceChildren(...[['Signed in now', s.sessions_active + (s.guests_active ? ' (' + s.guests_active + ' guest)' : '')],
+    ['New sign-ins, 24 h', s.new_logins_24h], ['Failed, 24 h', s.failed_logins_24h]].map(([k, v]) => {
+      const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v;
+      d.append(b, k); return d; }));
+  const body = $('sessions'); body.replaceChildren();
+  $('none').hidden = state.sessions.length > 0;
+  for (const x of state.sessions) {
+    const r = body.insertRow();
+    cell(r, x.label); cell(r, x.kind === 'guest' ? (x.readonly ? 'Guest, view only' : 'Guest') : 'Device');
+    cell(r, ago(x.last_used), 'muted'); cell(r, until(x.expires), 'muted');
+    const b = document.createElement('button'); b.textContent = 'Sign out';
+    b.onclick = async () => { if (confirm('Sign out "' + x.label + '"?')) { await post('/admin/api/revoke', { id: x.id }); load(); } };
+    r.insertCell().append(b);
+  }
+  $('events').replaceChildren(...state.events.map((e) => { const li = document.createElement('li');
+    li.textContent = ago(e.at) + ': ' + (KINDS[e.kind] || e.kind) + (e.label ? ', ' + e.label : '') + (e.ip ? ' (' + e.ip + ')' : ''); return li; }));
+}
+function showInvite(r) {
+  $('qr').innerHTML = r.qr_svg;  // generated by the server from the link, nothing a visitor controls
+  $('url').textContent = r.url; $('when').textContent = 'The link stops working ' + until(r.expires_at) + ' if it is not opened.';
+  $('warn').hidden = r.uses_public_url; $('invite').hidden = false;
+}
+$('device').onclick = async () => showInvite(await post('/admin/api/invite', { kind: 'device' }));
+$('guest').onsubmit = async (e) => { e.preventDefault();
+  showInvite(await post('/admin/api/invite', { kind: 'guest', duration_seconds: Math.round($('amount').value * $('unit').value),
+    readonly: $('ro').checked, label: $('label').value.trim() })); };
+$('all').onclick = async () => { if (confirm('Sign out every device, including yours? Everyone will need to sign in again.')) { await post('/admin/api/revoke-all'); load(); } };
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

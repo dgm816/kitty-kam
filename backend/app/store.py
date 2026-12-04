@@ -3,7 +3,7 @@ import sqlite3
 import threading
 from datetime import UTC, datetime, timedelta
 
-from .models import JournalEntry, PushSubscription, Sighting, Where
+from .models import Invite, JournalEntry, PushSubscription, Session, Sighting, Where
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sightings (
@@ -31,6 +31,47 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     auth     TEXT NOT NULL,
     prefs    TEXT NOT NULL,
     created  REAL NOT NULL
+);
+
+-- Who is signed in. Only a hash of each cookie is kept, so a copy of the database
+-- can't be used to sign in.
+CREATE TABLE IF NOT EXISTS sessions (
+    id_hash      TEXT PRIMARY KEY,
+    kind         TEXT NOT NULL,
+    readonly     INTEGER NOT NULL,
+    label        TEXT NOT NULL,
+    created      REAL NOT NULL,
+    last_used    REAL NOT NULL,
+    idle_expires REAL NOT NULL,
+    hard_expires REAL NOT NULL,
+    ip           TEXT NOT NULL
+);
+
+-- One-time sign-in links and QR codes, also stored only as hashes.
+CREATE TABLE IF NOT EXISTS invites (
+    id_hash         TEXT PRIMARY KEY,
+    kind            TEXT NOT NULL,
+    readonly        INTEGER NOT NULL,
+    label           TEXT NOT NULL,
+    session_seconds REAL NOT NULL,
+    created         REAL NOT NULL,
+    expires         REAL NOT NULL,
+    used            INTEGER NOT NULL DEFAULT 0
+);
+
+-- A log of sign-ins and failures, for the admin page and for monitoring.
+CREATE TABLE IF NOT EXISTS auth_events (
+    id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    at    REAL NOT NULL,
+    kind  TEXT NOT NULL,
+    ip    TEXT NOT NULL,
+    label TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS auth_events_at ON auth_events (at);
+
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 
 -- What each subscription has already been told, so nothing is sent twice.
@@ -283,6 +324,158 @@ class Store:
     def push_prune_log(self, before: datetime) -> None:
         with self._lock, self._db:
             self._db.execute("DELETE FROM push_log WHERE at < ?", (before.timestamp(),))
+
+    # --- sessions, invites and the sign-in log -------------------------
+
+    _SESSION_COLUMNS = (
+        "id_hash, kind, readonly, label, created, last_used, idle_expires, hard_expires, ip"
+    )
+
+    @staticmethod
+    def _session(row) -> Session:
+        id_hash, kind, readonly, label, created, last_used, idle, hard, ip = row
+        return Session(
+            id_hash,
+            kind,
+            bool(readonly),
+            label,
+            _dt(created),
+            _dt(last_used),
+            _dt(idle),
+            _dt(hard),
+            ip,
+        )
+
+    def session_create(self, s: Session) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                f"INSERT INTO sessions ({self._SESSION_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    s.id_hash,
+                    s.kind,
+                    int(s.readonly),
+                    s.label,
+                    s.created.timestamp(),
+                    s.last_used.timestamp(),
+                    s.idle_expires.timestamp(),
+                    s.hard_expires.timestamp(),
+                    s.ip,
+                ),
+            )
+
+    def session_get(self, id_hash: str) -> Session | None:
+        with self._lock:
+            row = self._db.execute(
+                f"SELECT {self._SESSION_COLUMNS} FROM sessions WHERE id_hash=?", (id_hash,)
+            ).fetchone()
+        return self._session(row) if row else None
+
+    def session_touch(self, id_hash: str, now: datetime, idle_expires: datetime) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE sessions SET last_used=?, idle_expires=? WHERE id_hash=?",
+                (now.timestamp(), idle_expires.timestamp(), id_hash),
+            )
+
+    def session_list(self, now: datetime) -> list[Session]:
+        """Sessions that can still be used, most recently used first."""
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT {self._SESSION_COLUMNS} FROM sessions "
+                "WHERE idle_expires > ? AND hard_expires > ? ORDER BY last_used DESC",
+                (now.timestamp(), now.timestamp()),
+            ).fetchall()
+        return [self._session(r) for r in rows]
+
+    def session_delete(self, id_hash: str) -> bool:
+        with self._lock, self._db:
+            return self._db.execute("DELETE FROM sessions WHERE id_hash=?", (id_hash,)).rowcount > 0
+
+    def session_delete_all(self) -> int:
+        with self._lock, self._db:
+            return self._db.execute("DELETE FROM sessions").rowcount
+
+    def session_prune(self, now: datetime) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "DELETE FROM sessions WHERE idle_expires <= ? OR hard_expires <= ?",
+                (now.timestamp(), now.timestamp()),
+            )
+
+    def invite_create(self, i: Invite) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO invites "
+                "(id_hash, kind, readonly, label, session_seconds, created, expires) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (
+                    i.id_hash,
+                    i.kind,
+                    int(i.readonly),
+                    i.label,
+                    i.session_seconds,
+                    i.created.timestamp(),
+                    i.expires.timestamp(),
+                ),
+            )
+
+    def invite_consume(self, id_hash: str, now: datetime) -> Invite | None:
+        """Use an invite exactly once. None if it is unknown, already used, or has expired."""
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT id_hash, kind, readonly, label, session_seconds, created, expires "
+                "FROM invites WHERE id_hash=? AND used=0 AND expires > ?",
+                (id_hash, now.timestamp()),
+            ).fetchone()
+            if not row:
+                return None
+            self._db.execute("UPDATE invites SET used=1 WHERE id_hash=?", (id_hash,))
+        h, kind, readonly, label, seconds, created, expires = row
+        return Invite(h, kind, bool(readonly), label, seconds, _dt(created), _dt(expires))
+
+    def invite_delete_all(self) -> int:
+        with self._lock, self._db:
+            return self._db.execute("DELETE FROM invites").rowcount
+
+    def event_add(self, at: datetime, kind: str, ip: str, label: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO auth_events (at, kind, ip, label) VALUES (?,?,?,?)",
+                (at.timestamp(), kind, ip, label),
+            )
+
+    def event_count(self, kinds: tuple[str, ...], since: datetime) -> int:
+        marks = ",".join("?" * len(kinds))
+        with self._lock:
+            return self._db.execute(
+                f"SELECT COUNT(*) FROM auth_events WHERE kind IN ({marks}) AND at >= ?",
+                (*kinds, since.timestamp()),
+            ).fetchone()[0]
+
+    def event_recent(self, limit: int = 20) -> list[tuple[datetime, str, str, str]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT at, kind, ip, label FROM auth_events ORDER BY at DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [(_dt(at), kind, ip, label) for at, kind, ip, label in rows]
+
+    def event_prune(self, before: datetime) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM auth_events WHERE at < ?", (before.timestamp(),))
+
+    def meta_get(self, key: str) -> str | None:
+        with self._lock:
+            row = self._db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def meta_set(self, key: str, value: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO meta (key, value) VALUES (?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, value),
+            )
 
     def close(self) -> None:
         with self._lock:

@@ -38,6 +38,13 @@ def _contact(name: str, default: str) -> str:
     return raw
 
 
+def _public_url(name: str) -> str:
+    raw = os.environ.get(name, "").strip().rstrip("/")
+    if raw and not raw.startswith(("https://", "http://")):
+        raise ValueError(f"{name} must start with https:// (or http://), got {raw!r}")
+    return raw
+
+
 def _csv(name: str, default: str) -> tuple[str, ...]:
     return tuple(p.strip() for p in os.environ.get(name, default).split(",") if p.strip())
 
@@ -70,7 +77,15 @@ class Settings:
     auth_user: str
     auth_password: str
     lan_nets: tuple[str, ...]
-    secret: str  # signs session cookies; generated and stored in the data dir if empty
+    # Sessions: a device stays signed in while it keeps being used, up to a hard cap.
+    session_idle_days: float
+    session_max_days: float
+    # The address people reach the app at from outside, e.g. https://kitty-kam.example.com.
+    # Used to build sign-in links and QR codes, which must work from any phone.
+    public_url: str
+    # Extra host names the admin page may be opened by (it always allows IP addresses and
+    # plain names like tower). Protects it from DNS-rebinding tricks.
+    admin_hosts: tuple[str, ...]
     # Ambient mode: dim the screen after this many idle minutes (0 turns it off).
     idle_minutes: float
     dim_level: float  # 0..1, how dark the overlay gets
@@ -111,7 +126,10 @@ class Settings:
             lan_nets=_csv(
                 "KITTY_LAN_NETS", "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
             ),
-            secret=os.environ.get("KITTY_SECRET", ""),
+            session_idle_days=_number("KITTY_SESSION_IDLE_DAYS", 30, low=0.01, high=3650),
+            session_max_days=_number("KITTY_SESSION_MAX_DAYS", 365, low=0.01, high=3650),
+            public_url=_public_url("KITTY_PUBLIC_URL"),
+            admin_hosts=_csv("KITTY_ADMIN_HOSTS", ""),
             idle_minutes=_number("KITTY_IDLE_MINUTES", 5, low=0, high=24 * 60),
             dim_level=_number("KITTY_DIM_LEVEL", 0.8, low=0, high=1),
             night_start=_hhmm("KITTY_NIGHT_START", "21:00"),

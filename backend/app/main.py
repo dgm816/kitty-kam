@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import admin as admin_module
 from . import mock
 from .auth import Auth, AuthMiddleware
 from .auth import router as auth_router
@@ -98,6 +99,7 @@ def create_app(
             try:
                 tracker.sync_journal()
                 push.check_away()
+                auth.housekeeping()
             except Exception:
                 log.exception("journal sync or push check failed")
 
@@ -133,9 +135,11 @@ def create_app(
     app.state.settings = settings
     app.state.tracker = tracker
     app.state.frigate = frigate
-    auth = Auth(settings)
+    auth = Auth(settings, store)
+    app.state.auth = auth
     app.add_middleware(AuthMiddleware, auth=auth)
     app.include_router(auth_router(auth))
+    app.include_router(admin_module.router(auth, settings))
     app.include_router(live_router)
 
     @app.get("/api/health")

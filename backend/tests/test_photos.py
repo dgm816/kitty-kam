@@ -53,7 +53,7 @@ class FakeFrigate:
 
 
 def app_with(fake, password="", peer=("10.1.2.3", 5000)):
-    settings = replace(make_client().app.state.settings, auth_password=password, secret="s")
+    settings = replace(make_client().app.state.settings, auth_password=password)
     frigate = fake.client()
     return TestClient(create_app(settings, store=Store(":memory:"), frigate=frigate), client=peer)
 

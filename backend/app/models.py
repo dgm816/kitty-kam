@@ -66,3 +66,31 @@ class PushSubscription:
     auth: str
     prefs: dict
     created: datetime
+
+
+@dataclass(frozen=True)
+class Session:
+    """One signed-in device (or a guest). `id_hash` is a hash of the cookie, never the cookie."""
+
+    id_hash: str
+    kind: str  # "device" or "guest"
+    readonly: bool
+    label: str
+    created: datetime
+    last_used: datetime
+    idle_expires: datetime  # slides forward each time it is used, for devices
+    hard_expires: datetime  # never extended
+    ip: str
+
+
+@dataclass(frozen=True)
+class Invite:
+    """A one-time link or QR code that signs a device in."""
+
+    id_hash: str
+    kind: str  # "device" or "guest"
+    readonly: bool
+    label: str
+    session_seconds: float  # how long the session it creates lasts (guests); unused for devices
+    created: datetime
+    expires: datetime  # until when the link itself can still be opened
