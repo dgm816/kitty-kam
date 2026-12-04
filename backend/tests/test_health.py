@@ -33,6 +33,7 @@ def make_client(mock: bool = False, static_dir: str = "/nonexistent") -> TestCli
         night_end="07:00",
         night_dim_level=0.92,
         gap_minutes=10,
+        push_contact="https://github.com/example/kitty",
         data_dir=".",
         static_dir=static_dir,
         version="abc123",

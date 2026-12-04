@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.27",
     "paho-mqtt>=2.2.0",
     "websockets>=17.4",
+    "pywebpush>=2.5.0",
 ]
 
 [dependency-groups]

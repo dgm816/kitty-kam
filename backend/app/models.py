@@ -55,3 +55,14 @@ class JournalEntry:
     kind: str  # "arrived" / "left" (auto) or a manual kind like "fed"
     cat: str | None  # None means "the cats" / unspecified
     source: str  # "auto" or "manual"
+
+
+@dataclass(frozen=True)
+class PushSubscription:
+    """One phone or browser that asked for notifications, and what it wants to hear about."""
+
+    endpoint: str
+    p256dh: str
+    auth: str
+    prefs: dict
+    created: datetime

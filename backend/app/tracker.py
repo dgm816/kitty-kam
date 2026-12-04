@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -39,6 +40,8 @@ class Tracker:
         self.store = store
         self.rules = settings.rules()
         self.last_event_at: datetime | None = None
+        # Called with the journal entries a sync has just created, e.g. to send push notifications.
+        self.on_new_entries: Callable[[list[tuple[datetime, str, str]]], None] | None = None
 
     # --- taking events in ----------------------------------------------
 
@@ -88,15 +91,26 @@ class Tracker:
                 sightings.append(self._adjust(latest, now))
         return presence_all(self.settings.cats, sightings, now, self.rules)
 
-    def sync_journal(self, now: datetime | None = None, window: timedelta = JOURNAL_WINDOW) -> None:
-        """Bring the automatic journal entries in line with the stored sightings."""
+    def sync_journal(
+        self, now: datetime | None = None, window: timedelta = JOURNAL_WINDOW
+    ) -> list[tuple[datetime, str, str]]:
+        """Bring the automatic journal entries in line with the stored sightings.
+
+        Returns the entries this created, and passes them to `on_new_entries`.
+        """
         now = now or datetime.now(UTC)
         since = now - window
         sightings = self.recent(now, window + self._lookback())
         wanted = [
             w for w in derive(sightings, self.settings.cats, now, self.rules) if w[0] >= since
         ]
-        self.store.journal_sync_auto(since, wanted)
+        created = self.store.journal_sync_auto(since, wanted)
+        if created and self.on_new_entries:
+            try:
+                self.on_new_entries(created)
+            except Exception:
+                log.exception("handling new journal entries failed")
+        return created
 
     def _stays(self, start: datetime, now: datetime) -> dict[str, list[Stay]]:
         sightings = self.recent(now, now - start + self._lookback())

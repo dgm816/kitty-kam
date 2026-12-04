@@ -1,8 +1,9 @@
+import json
 import sqlite3
 import threading
 from datetime import UTC, datetime, timedelta
 
-from .models import JournalEntry, Sighting, Where
+from .models import JournalEntry, PushSubscription, Sighting, Where
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sightings (
@@ -23,6 +24,22 @@ CREATE TABLE IF NOT EXISTS journal (
     source TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS journal_at ON journal (at);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    p256dh   TEXT NOT NULL,
+    auth     TEXT NOT NULL,
+    prefs    TEXT NOT NULL,
+    created  REAL NOT NULL
+);
+
+-- What each subscription has already been told, so nothing is sent twice.
+CREATE TABLE IF NOT EXISTS push_log (
+    endpoint TEXT NOT NULL,
+    key      TEXT NOT NULL,
+    at       REAL NOT NULL,
+    PRIMARY KEY (endpoint, key)
+);
 """
 
 
@@ -151,6 +168,16 @@ class Store:
         """Automatic arrivals and departures only (what the stats are built from)."""
         return [e for e in self.journal_between(start, end) if e.source == "auto"]
 
+    def journal_last_left_before(self, cat: str, before: datetime) -> datetime | None:
+        """When a cat last wandered off before a moment, so a return can say how long."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT at FROM journal WHERE source='auto' AND kind='left' AND cat=? AND at < ? "
+                "ORDER BY at DESC LIMIT 1",
+                (cat, before.timestamp()),
+            ).fetchone()
+        return _dt(row[0]) if row else None
+
     def journal_delete_manual(self, entry_id: int) -> bool:
         """Remove a tapped entry (undo). Automatic entries can't be deleted by hand."""
         with self._lock, self._db:
@@ -159,11 +186,14 @@ class Store:
             )
         return cursor.rowcount > 0
 
-    def journal_sync_auto(self, since: datetime, wanted: list[tuple[datetime, str, str]]) -> None:
+    def journal_sync_auto(
+        self, since: datetime, wanted: list[tuple[datetime, str, str]]
+    ) -> list[tuple[datetime, str, str]]:
         """Make the automatic entries from `since` on match `wanted` exactly.
 
         Only the differences are written, so frequent calls are cheap and entries
-        that haven't changed keep their ids.
+        that haven't changed keep their ids. Returns the entries that were newly created,
+        which is how the rest of the app learns that something just happened.
         """
 
         def key(at: float, kind: str, cat: str) -> tuple[int, str, str]:
@@ -181,12 +211,78 @@ class Store:
             for k, row_id in existing.items():
                 if k not in wanted_keys:
                     self._db.execute("DELETE FROM journal WHERE id=?", (row_id,))
+            created = []
             for k, (at, kind, cat) in wanted_keys.items():
                 if k not in existing:
                     self._db.execute(
                         "INSERT INTO journal (at, kind, cat, source) VALUES (?,?,?, 'auto')",
                         (at.timestamp(), kind, cat),
                     )
+                    created.append((at, kind, cat))
+        return sorted(created)
+
+    # --- push subscriptions --------------------------------------------
+
+    @staticmethod
+    def _subscription(row) -> PushSubscription:
+        endpoint, p256dh, auth, prefs, created = row
+        return PushSubscription(endpoint, p256dh, auth, json.loads(prefs), _dt(created))
+
+    def push_save(self, endpoint: str, p256dh: str, auth: str, prefs: dict, now: datetime) -> None:
+        """Add a subscription, or update the keys and preferences of one we already have."""
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO push_subscriptions (endpoint, p256dh, auth, prefs, created) "
+                "VALUES (?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET "
+                "p256dh=excluded.p256dh, auth=excluded.auth, prefs=excluded.prefs",
+                (endpoint, p256dh, auth, json.dumps(prefs), now.timestamp()),
+            )
+
+    def push_get(self, endpoint: str) -> PushSubscription | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT endpoint, p256dh, auth, prefs, created "
+                "FROM push_subscriptions WHERE endpoint=?",
+                (endpoint,),
+            ).fetchone()
+        return self._subscription(row) if row else None
+
+    def push_all(self) -> list[PushSubscription]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT endpoint, p256dh, auth, prefs, created "
+                "FROM push_subscriptions ORDER BY created"
+            ).fetchall()
+        return [self._subscription(r) for r in rows]
+
+    def push_set_prefs(self, endpoint: str, prefs: dict) -> bool:
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                "UPDATE push_subscriptions SET prefs=? WHERE endpoint=?",
+                (json.dumps(prefs), endpoint),
+            )
+        return cursor.rowcount > 0
+
+    def push_delete(self, endpoint: str) -> bool:
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                "DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,)
+            )
+            self._db.execute("DELETE FROM push_log WHERE endpoint=?", (endpoint,))
+        return cursor.rowcount > 0
+
+    def push_claim(self, endpoint: str, key: str, at: datetime) -> bool:
+        """Record that `endpoint` is being told `key`. False if it already was: do not resend."""
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                "INSERT OR IGNORE INTO push_log (endpoint, key, at) VALUES (?,?,?)",
+                (endpoint, key, at.timestamp()),
+            )
+        return cursor.rowcount > 0
+
+    def push_prune_log(self, before: datetime) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM push_log WHERE at < ?", (before.timestamp(),))
 
     def close(self) -> None:
         with self._lock:

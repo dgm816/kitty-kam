@@ -64,3 +64,17 @@ def test_a_bad_gap_fails_at_startup_with_a_clear_message(monkeypatch, value):
     monkeypatch.setenv("KITTY_GAP_MINUTES", value)
     with pytest.raises(ValueError, match="KITTY_GAP_MINUTES"):
         Settings.from_env()
+
+
+def test_the_push_contact_defaults_to_the_project_page_and_accepts_mailto_or_https(monkeypatch):
+    monkeypatch.delenv("KITTY_PUSH_CONTACT", raising=False)
+    assert Settings.from_env().push_contact.startswith("https://")
+    monkeypatch.setenv("KITTY_PUSH_CONTACT", "mailto:me@example.com")
+    assert Settings.from_env().push_contact == "mailto:me@example.com"
+
+
+@pytest.mark.parametrize("value", ["me@example.com", "http://example.com", "ftp://x", ""])
+def test_a_malformed_push_contact_fails_at_startup(monkeypatch, value):
+    monkeypatch.setenv("KITTY_PUSH_CONTACT", value)
+    with pytest.raises(ValueError, match="KITTY_PUSH_CONTACT"):
+        Settings.from_env()

@@ -31,6 +31,13 @@ def _hhmm(name: str, default: str) -> str:
     return raw
 
 
+def _contact(name: str, default: str) -> str:
+    raw = os.environ.get(name, default).strip()
+    if not raw.startswith(("mailto:", "https://")):
+        raise ValueError(f"{name} must start with mailto: or https://, got {raw!r}")
+    return raw
+
+
 def _csv(name: str, default: str) -> tuple[str, ...]:
     return tuple(p.strip() for p in os.environ.get(name, default).split(",") if p.strip())
 
@@ -72,6 +79,8 @@ class Settings:
     night_dim_level: float
     # Home/away rule (see timeline.py): how long a cat out of view still counts as here.
     gap_minutes: float
+    # Who push services can contact about this sender (a mailto: or https: URL). Not personal data.
+    push_contact: str
     data_dir: str
     # Built frontend to serve; skipped if the directory does not exist.
     static_dir: str
@@ -109,6 +118,7 @@ class Settings:
             night_end=_hhmm("KITTY_NIGHT_END", "07:00"),
             night_dim_level=_number("KITTY_NIGHT_DIM_LEVEL", 0.92, low=0, high=1),
             gap_minutes=_number("KITTY_GAP_MINUTES", 10, low=0, high=24 * 60),
+            push_contact=_contact("KITTY_PUSH_CONTACT", "https://github.com/dgm816/kitty-kam"),
             data_dir=os.environ.get("KITTY_DATA_DIR", "./data"),
             static_dir=os.environ.get("KITTY_STATIC_DIR", "../frontend/dist"),
             version=os.environ.get("KITTY_VERSION", "dev"),
