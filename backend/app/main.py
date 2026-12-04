@@ -1,12 +1,13 @@
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import mock
 from .auth import Auth, AuthMiddleware
@@ -18,6 +19,7 @@ from .journal import MANUAL_KINDS
 from .live import router as live_router
 from .models import JournalEntry
 from .mqtt import MqttListener
+from .push import DEFAULT_PREFS, PushService, clean_prefs, is_push_service
 from .store import Store
 from .tracker import Tracker
 
@@ -39,6 +41,29 @@ class NewEntry(BaseModel):
     cat: str | None = None
 
 
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+=*$")
+    auth: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+=*$")
+
+
+class PushSubscribe(BaseModel):
+    endpoint: str = Field(max_length=1024)
+    keys: PushKeys
+    prefs: dict = {}
+
+
+class PushPrefs(BaseModel):
+    endpoint: str = Field(max_length=1024)
+    prefs: dict
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str = Field(max_length=1024)
+
+
+MAX_PUSH_SUBSCRIPTIONS = 50  # a household, not a crowd
+
+
 def _entry(e: JournalEntry) -> dict:
     return {"id": e.id, "at": e.at.isoformat(), "kind": e.kind, "cat": e.cat, "source": e.source}
 
@@ -47,6 +72,7 @@ def create_app(
     settings: Settings | None = None,
     store: Store | None = None,
     frigate: FrigateClient | None = None,
+    push: PushService | None = None,
 ) -> FastAPI:
     _setup_logging()
     settings = settings or Settings.from_env()
@@ -54,6 +80,10 @@ def create_app(
         Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
         store = Store(str(Path(settings.data_dir) / "kitty.db"))
     tracker = Tracker(settings, store)
+    # Push notifications go out from a small pool so a slow push service never stalls the app.
+    push_pool = None if push else ThreadPoolExecutor(max_workers=2, thread_name_prefix="push")
+    push = push or PushService(settings, store, tracker.presence, executor=push_pool)
+    tracker.on_new_entries = push.notify_entries
     if frigate is None and not settings.mock:
         frigate = FrigateClient(settings)
     mqtt_listener: MqttListener | None = None
@@ -65,8 +95,9 @@ def create_app(
             await asyncio.sleep(60)
             try:
                 tracker.sync_journal()
+                push.check_away()
             except Exception:
-                log.exception("journal sync failed")
+                log.exception("journal sync or push check failed")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -88,6 +119,8 @@ def create_app(
         keeper = asyncio.create_task(keep_journal_current())
         yield
         keeper.cancel()
+        if push_pool:
+            push_pool.shutdown(wait=False)
         if mqtt_listener:
             mqtt_listener.stop()
         if frigate:
@@ -180,6 +213,54 @@ def create_app(
         if not start < end <= start + timedelta(days=366):
             raise HTTPException(422, "end must be after start, within 366 days")
         return tracker.stats(start, end, datetime.now(UTC))
+
+    @app.get("/api/push/config")
+    def push_config() -> dict:
+        """What a phone needs to subscribe, and the preferences it starts with."""
+        return {
+            "public_key": push.public_key,
+            "cats": list(settings.cats),
+            "defaults": DEFAULT_PREFS,
+        }
+
+    def _prefs(raw: dict) -> dict:
+        try:
+            return clean_prefs(raw, settings.cats)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/push/subscribe")
+    def push_subscribe(body: PushSubscribe) -> dict:
+        if not is_push_service(body.endpoint):
+            raise HTTPException(422, "that is not a known push service address")
+        prefs = _prefs(body.prefs)
+        if not store.push_get(body.endpoint) and len(store.push_all()) >= MAX_PUSH_SUBSCRIPTIONS:
+            raise HTTPException(409, "too many devices are subscribed")
+        store.push_save(body.endpoint, body.keys.p256dh, body.keys.auth, prefs, datetime.now(UTC))
+        return {"subscribed": True, "prefs": prefs}
+
+    @app.get("/api/push/subscription")
+    def push_subscription(endpoint: str = Query(max_length=1024)) -> dict:
+        sub = store.push_get(endpoint)
+        return {"subscribed": sub is not None, "prefs": sub.prefs if sub else None}
+
+    @app.put("/api/push/prefs")
+    def push_set_prefs(body: PushPrefs) -> dict:
+        prefs = _prefs(body.prefs)
+        if not store.push_set_prefs(body.endpoint, prefs):
+            raise HTTPException(404, "this device is not subscribed")
+        return {"subscribed": True, "prefs": prefs}
+
+    @app.post("/api/push/unsubscribe")
+    def push_unsubscribe(body: PushEndpoint) -> dict:
+        store.push_delete(body.endpoint)
+        return {"subscribed": False}
+
+    @app.post("/api/push/test")
+    def push_test(body: PushEndpoint) -> dict:
+        if not store.push_get(body.endpoint):
+            raise HTTPException(404, "this device is not subscribed")
+        return {"sent": push.send_test(body.endpoint)}
 
     @app.post("/api/journal", status_code=201)
     def add_journal_entry(body: NewEntry) -> dict:
