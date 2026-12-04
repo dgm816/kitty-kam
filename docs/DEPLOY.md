@@ -86,6 +86,25 @@ To try it without waiting, add these to the page address: `?idle=10` dims after 
 idle time: every event wakes the screen and restarts the idle countdown, so a demo that fires more
 often than the idle time means it never dims. Keep the mouse still while you wait.
 
+## Putting it on a phone's home screen
+
+Kitty Kam is an installable web app (a PWA), so it can have its own home screen icon and open full
+screen like an app. This needs the **https** address (your Nginx Proxy Manager one); the plain
+`http://<unraid-host>:8000` address can't be installed, and the kiosk doesn't need it.
+
+- **Android (Chrome):** open the https address and tap **Install**, in the banner that appears or in
+  Settings. Or use the browser menu: **Install app**.
+- **iPhone / iPad:** Apple gives websites no install button. Open the address in **Safari**, tap
+  **Share**, then **Add to Home Screen**. Kitty Kam shows this hint once, and again under Settings.
+
+Share the https address, user and password, and people can do the rest themselves.
+
+If the server is unreachable, the app shows "Can't reach Kitty Kam" and keeps retrying, then carries
+on by itself when it is back.
+
+To change the icon, edit the SVGs in `frontend/public/` and run `scripts/make-icons.sh`, which renders the
+PNGs with headless Chrome.
+
 ## Nginx Proxy Manager
 
 Point a proxy host at `<unraid-host>:8000`. Enable **Websockets Support** (needed for live video),
