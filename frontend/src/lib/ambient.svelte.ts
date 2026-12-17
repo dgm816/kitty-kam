@@ -13,6 +13,7 @@ const TOAST_MS = 12_000;
 class Ambient {
   dim = $state(false);
   level = $state(0.8);
+  night = $state(false);
   now = $state(new Date());
   toast: { icon: string; text: string } | null = $state(null);
 
@@ -96,8 +97,8 @@ class Ambient {
     this.now = new Date();
     const s = this.#settings;
     if (!s) return;
-    const night = isNight(this.now, s.night.start, s.night.end);
-    this.level = night ? s.night.dim_level : s.dim_level;
+    this.night = isNight(this.now, s.night.start, s.night.end);
+    this.level = this.night ? s.night.dim_level : s.dim_level;
     if (!this.dim && this.#idleMs > 0 && Date.now() >= this.#deadline) {
       this.dim = true;
       this.onDim?.();

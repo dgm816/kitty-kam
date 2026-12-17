@@ -1,6 +1,7 @@
 <script lang="ts">
   import { views, type ViewId } from './lib/nav';
   import { ambient } from './lib/ambient.svelte';
+  import { RESEND_MS, backlightEnabled, backlightLevel, sendBacklight } from './lib/backlight';
   import { access } from './lib/access.svelte';
   import { getHealth, getMe, getSettings, join, setUnauthorizedHandler, type Me } from './lib/api';
   import { install } from './lib/install.svelte';
@@ -86,6 +87,17 @@
   const params = new URLSearchParams(location.search);
   const idleOverride = params.has('idle') ? Number(params.get('idle')) : undefined;
   const demoEvery = params.has('demo') ? Number(params.get('demo')) || 30 : 0;
+
+  // The kiosk (?backlight=1) also dims the real backlight through its helper on the Pi.
+  // Repeating the level every minute tells the helper the page is still alive.
+  const backlight = backlightEnabled(location.search);
+  $effect(() => {
+    if (!backlight) return;
+    const level = backlightLevel(ambient.dim, ambient.night);
+    sendBacklight(level);
+    const resend = setInterval(() => sendBacklight(level), RESEND_MS);
+    return () => clearInterval(resend);
+  });
 
   // Everything that runs only while signed in: shared polling and ambient mode.
   $effect(() => {
