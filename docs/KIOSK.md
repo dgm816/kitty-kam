@@ -59,7 +59,8 @@ environment variables before the command:
 | Real touch, not mouse emulation | `~/.config/labwc/rc.xml` | Swipes scroll instead of dragging |
 | Invisible pointer | `~/.local/share/icons/kiosk-blank`, `~/.config/labwc/environment` | labwc has no setting to hide it |
 | A kiosk session that logs in automatically | `/usr/local/bin/kitty-kiosk-session`, `/usr/share/wayland-sessions/kitty-kiosk.desktop`, `/etc/lightdm/lightdm.conf` | Raspberry Pi's own session also runs the desktop (wallpaper, icons, taskbar) behind the app; this one doesn't |
-| The session starts the startup screen, kanshi and the launcher | `~/.config/labwc/autostart` | Nothing else runs |
+| The session starts kanshi, the startup screen and the launcher | `~/.config/labwc/autostart` | Nothing else runs |
+| Startup screen over Chromium | `~/.local/bin/kitty-splash` (GTK, layer shell) | Hides Chromium's empty first frame, then fades out |
 | Boot splash | Plymouth theme `kitty-kam` in `/usr/share/plymouth/themes/` | The pulsing paw instead of the Raspberry Pi logo |
 | No rainbow square, no boot text or cursor | `disable_splash=1` in `config.txt`; `logo.nologo vt.global_cursor_default=0 loglevel=3` in `cmdline.txt` | Looks like an appliance |
 | Launcher and its address | `~/.local/bin/kitty-kiosk`, `~/.config/kitty-kiosk.env` | See below |
@@ -77,9 +78,16 @@ Once the app is loaded, it looks after itself. It reloads when a new version is 
 ## Startup screen
 
 From power-on the screen goes: black, the **boot splash** (the paw pulsing above "Kitty Kam", from Plymouth),
-then the same picture, still, as the **session background** (`swaybg`) until Chromium has loaded the app. LightDM
-keeps the boot splash on screen while it hands over, and the two pictures line up, so it reads as one startup
-screen. The app's page is dark from its first frame, so there is no white flash either.
+then the same picture, still, until the app is on screen, when it **fades out** over half a second to reveal it.
+LightDM keeps the boot splash up while it hands over, and the pictures line up, so it reads as one startup screen.
+There is one brief black frame at that hand-over: the window manager's first frame, before anything is drawn.
+
+The still picture is two layers. `kitty-splash` shows it on the overlay layer, above every window, so Chromium
+opens underneath and its empty first frame (white, or grey in dark mode; no flag changes it) is never seen. The
+app reports its brightness to the backlight helper as soon as it has drawn, and on that first report the helper
+signals `kitty-splash` (`SIGUSR1`, through `$XDG_RUNTIME_DIR/kitty-splash.pid`) to fade out. If the app never
+comes, `kitty-splash` gives way after 2 minutes to the same picture as the session background (`swaybg`), so
+nothing changes on screen and nothing is stuck. The app's page is dark from its first frame as well.
 
 The boot splash runs before the session rotates the screen, so it turns its artwork itself, by `KIOSK_ROTATE`.
 If it is ever upside down while the app is the right way up, the fix is in `turn` in

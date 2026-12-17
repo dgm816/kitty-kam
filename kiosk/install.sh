@@ -35,7 +35,8 @@ step() { printf '\n== %s\n' "$*"; }
 step "Packages: Chromium, emoji font (the app's icons), automatic updates"
 sudo apt-get update -q
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-  chromium fonts-noto-color-emoji unattended-upgrades curl swaybg plymouth plymouth-themes
+  chromium fonts-noto-color-emoji unattended-upgrades curl swaybg plymouth plymouth-themes \
+  python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
 
 step "Automatic updates, including the Raspberry Pi archive"
 sudo install -m 644 "$here/unattended-raspberrypi.conf" /etc/apt/apt.conf.d/51kiosk-unattended
@@ -117,10 +118,13 @@ sudo install -m 644 "$here/kitty-kiosk.desktop" /usr/share/wayland-sessions/kitt
 sudo sed -i 's/^#\?autologin-session=.*/autologin-session=kitty-kiosk/; s/^#\?user-session=.*/user-session=kitty-kiosk/' \
   /etc/lightdm/lightdm.conf
 install -D -m 644 "$here/splash/splash.png" "$HOME/.local/share/kitty-kiosk/splash.png"
-# The startup screen stays up as the background until Chromium covers it.
+install -D -m 755 "$here/kitty-splash" "$HOME/.local/bin/kitty-splash"
+# Rotate first, then the startup screen: kitty-splash on top of everything until the app
+# has drawn (it then fades out), and the same picture as the background behind it.
 cat >"$config/labwc/autostart" <<EOF
-/usr/bin/swaybg -c '#0b0d12' -i $HOME/.local/share/kitty-kiosk/splash.png -m fill &
 /usr/bin/kanshi &
+/usr/bin/swaybg -c '#0b0d12' -i $HOME/.local/share/kitty-kiosk/splash.png -m fill &
+$HOME/.local/bin/kitty-splash &
 $HOME/.local/bin/kitty-kiosk &
 EOF
 

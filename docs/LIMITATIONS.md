@@ -54,6 +54,8 @@ What the app can't do, and the places where it surprises people. Decisions are i
 - **The SD card is not read-only.** See [KIOSK.md](KIOSK.md) for why, and how to turn the overlay on.
 - **The backlight helper trusts one origin.** It takes orders only from the address in `KIOSK_URL`. Change that address with the installer (or restart the helper after editing it), or dimming silently stops working; the overlay still dims.
 - **Raspberry Pi's desktop session can't be trimmed down.** Its launcher (`labwc-pi`) merges the system's autostart with yours, so a kiosk autostart there still runs the desktop and taskbar behind Chromium. The installer adds its own session (`kitty-kiosk`) for that reason; `raspi-config`'s X11/Wayland switch (Advanced Options) puts autologin back on the desktop session, so set `autologin-session=kitty-kiosk` again (or re-run the installer) after using them.
+- **One black frame between the boot splash and the startup screen.** It is the window manager's first frame, before anything is drawn, and no setting avoids it.
+- **The startup screen's fade depends on the backlight helper.** The helper tells `kitty-splash` the app is up. If the helper isn't running, the splash stays for 2 minutes, then the identical background takes over, so the app appears without a fade.
 - **The boot splash is turned by hand.** It is drawn before the screen is rotated. A different case or rotation needs `KIOSK_ROTATE` (the installer turns the splash to match); if the splash and the app disagree, see [KIOSK.md](KIOSK.md#startup-screen).
 
 ## Networking

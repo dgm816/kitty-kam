@@ -10,10 +10,15 @@ Only the app's own origin (from KIOSK_URL in ~/.config/kitty-kiosk.env) is
 accepted. If the page goes quiet for WATCHDOG_S while the screen is dimmed
 (Chromium crashed, the app is stuck), the backlight goes back to full, so a
 dark screen never hides a problem. Run by the kitty-backlight user service.
+
+The first request also means the app is on screen, so the helper tells the startup
+screen (kitty-splash) to fade out.
 """
 
+import contextlib
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -45,6 +50,13 @@ def find_backlight() -> Path:
     return devices[0]
 
 
+def tell_splash() -> None:
+    """Ask the startup screen (kitty-splash) to fade out, if it is still up."""
+    pid_file = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "kitty-splash.pid"
+    with contextlib.suppress(OSError, ValueError):  # already gone
+        os.kill(int(pid_file.read_text()), signal.SIGUSR1)
+
+
 def to_raw(level: float, maximum: int) -> int:
     """0..1 to the device's scale; 0 is the lowest setting that is still on."""
     level = min(1.0, max(0.0, level))
@@ -58,6 +70,7 @@ class Backlight:
         self.target = self.maximum
         self.last_heard = time.monotonic()
         self.wake = threading.Event()
+        self.app_seen = False  # the app has spoken; the startup screen can go
         self.lock = threading.Lock()
 
     def read(self) -> int:
@@ -127,6 +140,9 @@ def make_handler(backlight: Backlight, origin: str):
             backlight.set_level(level)
             self.headers_for(204)
             self.end_headers()
+            if not backlight.app_seen:
+                backlight.app_seen = True
+                tell_splash()
 
         def log_message(self, *args):
             pass  # one line per request every minute is noise

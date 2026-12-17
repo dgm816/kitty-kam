@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Kitty Kam startup screen: covers Chromium until the app is on screen, then fades out.
+
+Chromium's first frame is empty (grey in dark mode) until the page draws, and no flag
+changes that. So this shows the startup picture (splash.png, the same as the session
+background) on the overlay layer, above every window. Chromium opens underneath it.
+
+The backlight helper sends SIGUSR1 (to the PID in $XDG_RUNTIME_DIR/kitty-splash.pid)
+when the app first reports its brightness, which it does as soon as it has drawn; this
+then fades out and exits. If the app never comes (the server is down), it gives way
+after GIVE_UP_S to the identical session background.
+Started from labwc's autostart. Usage: kitty-splash [image]
+"""
+
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+import cairo
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, GtkLayerShell  # noqa: E402
+
+IMAGE = Path.home() / ".local/share/kitty-kiosk/splash.png"
+# Where the backlight helper finds us to send SIGUSR1.
+PID_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "kitty-splash.pid"
+BACKGROUND = (0x0B / 255, 0x0D / 255, 0x12 / 255)  # the app's --bg
+SETTLE_MS = 250  # let Chromium present the app's first frame before fading
+FADE_MS = 500
+GIVE_UP_S = 120
+
+
+class Splash:
+    def __init__(self, image: Path):
+        self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(image))
+        self.alpha = 1.0
+        self.fading = False
+
+        self.window = Gtk.Window()
+        GtkLayerShell.init_for_window(self.window)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_namespace(self.window, "kitty-splash")
+        for edge in (
+            GtkLayerShell.Edge.TOP,
+            GtkLayerShell.Edge.BOTTOM,
+            GtkLayerShell.Edge.LEFT,
+            GtkLayerShell.Edge.RIGHT,
+        ):
+            GtkLayerShell.set_anchor(self.window, edge, True)
+        GtkLayerShell.set_exclusive_zone(self.window, -1)  # cover everything
+        GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.NONE)
+
+        # Transparent-capable, so the fade can reveal the app underneath.
+        visual = self.window.get_screen().get_rgba_visual()
+        if visual:
+            self.window.set_visual(visual)
+        self.window.set_app_paintable(True)
+        self.window.connect("draw", self.draw)
+        self.window.connect("destroy", Gtk.main_quit)
+        self.window.show_all()
+
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self.ready)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
+        GLib.timeout_add_seconds(GIVE_UP_S, self.ready)
+
+    def draw(self, widget, cr):
+        """The picture scaled to cover the window, at the current opacity."""
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.push_group()
+        cr.set_source_rgb(*BACKGROUND)
+        cr.paint()
+        scale = max(width / self.pixbuf.get_width(), height / self.pixbuf.get_height())
+        cr.translate(
+            (width - self.pixbuf.get_width() * scale) / 2,
+            (height - self.pixbuf.get_height() * scale) / 2,
+        )
+        cr.scale(scale, scale)
+        Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
+        cr.paint()
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(self.alpha)
+        return True
+
+    def ready(self, *_):
+        if not self.fading:
+            self.fading = True
+            GLib.timeout_add(SETTLE_MS, self.start_fade)
+        return False
+
+    def start_fade(self):
+        start = time.monotonic()
+
+        def step():
+            self.alpha = max(0.0, 1 - (time.monotonic() - start) * 1000 / FADE_MS)
+            self.window.queue_draw()
+            if self.alpha <= 0:
+                self.quit()
+                return False
+            return True
+
+        GLib.timeout_add(16, step)
+        return False
+
+    def quit(self, *_):
+        PID_FILE.unlink(missing_ok=True)
+        Gtk.main_quit()
+        return False
+
+
+def main() -> None:
+    image = Path(sys.argv[1]) if len(sys.argv) > 1 else IMAGE
+    Splash(image)
+    PID_FILE.write_text(str(os.getpid()))
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()
