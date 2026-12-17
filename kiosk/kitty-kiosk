@@ -1,0 +1,34 @@
+#!/bin/bash
+# Kitty Kam kiosk launcher: Chromium full screen on the app, restarted if it exits.
+# Started by labwc (see autostart). Settings live in ~/.config/kitty-kiosk.env.
+set -u
+# shellcheck source=/dev/null
+. "$HOME/.config/kitty-kiosk.env"
+
+health="${KIOSK_URL%/}/api/health"
+prefs="$HOME/.config/chromium/Default/Preferences"
+
+while true; do
+  # Wait for the server, so a boot while it is down doesn't land on an error page.
+  until curl -sf -m 5 "$health" >/dev/null; do sleep 5; done
+
+  # Mark the last run as a clean exit, so Chromium shows no "restore pages?" bubble
+  # after a power cut or a crash.
+  if [ -f "$prefs" ]; then
+    sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$prefs"
+  fi
+
+  # --disable-pinch and --overscroll-history-navigation=0: no zooming, no swipe-back.
+  # The disk cache goes to RAM (/dev/shm) to spare the SD card.
+  chromium --kiosk "$KIOSK_URL" \
+    --ozone-platform=wayland \
+    --noerrdialogs --disable-infobars --no-first-run \
+    --disable-session-crashed-bubble \
+    --password-store=basic \
+    --check-for-update-interval=31536000 \
+    --disable-features=Translate \
+    --disable-pinch --overscroll-history-navigation=0 \
+    --autoplay-policy=no-user-gesture-required \
+    --disk-cache-dir=/dev/shm/chromium-cache
+  sleep 3
+done

@@ -1,0 +1,91 @@
+# The kitchen kiosk
+
+A Raspberry Pi 5 with the official 10.1" touch display that boots straight into the app, full screen, with no
+desktop, pointer or keyboard. Everything the Pi needs is in `kiosk/`, and `kiosk/install.sh` sets it up.
+
+## Hardware
+
+- **Raspberry Pi 5.** 8 GB was used; the kiosk itself needs far less.
+- **Raspberry Pi Touch Display 2, 10.1"** (1200x1920, portrait natively). It needs a Pi 5 or a Compute
+  Module, because it uses the 4-lane DSI connector. It is powered from the Pi's GPIO: **red to pin 2,
+  black to pin 6**. Reversing them can damage the display.
+- **The official 27 W USB-C supply (5 V, 5 A)**, or a UPS that can deliver 5 V at 5 A. Most USB-C chargers,
+  including large laptop ones, give a Pi only 5 V at 3 A (their extra power comes at 9 V and up, which the
+  Pi doesn't use). The Pi then reports undervoltage and slows down, and undervoltage corrupts SD cards. To
+  check: `vcgencmd get_throttled` should print `throttled=0x0`.
+- A case. A SmartiPi Touch Pro 3 was used; in it the screen is rotated 90 degrees (the default below).
+- A good SD card (A2, or an "endurance" card), and a **spare** with a clone of the finished setup.
+
+## Install
+
+1. In Raspberry Pi Imager, write **Raspberry Pi OS (64-bit)**, the normal desktop edition (not Lite, which
+   lacks the display, touch and rotation support; not Full, which only adds apps). In its settings, set the
+   hostname, your user, Wi-Fi if there's no cable, the **time zone** (the dimmed screen shows the date and
+   time) and SSH with your public key.
+2. Connect the display before the first boot. Boot, then update everything, including the bootloader:
+   ```sh
+   sudo apt update && sudo apt full-upgrade -y
+   sudo rpi-eeprom-update -a
+   sudo reboot
+   ```
+3. Get the kiosk files onto the Pi and run the installer as your own user (it asks for sudo where needed):
+   ```sh
+   git clone https://github.com/dgm816/kitty-kam.git
+   kitty-kam/kiosk/install.sh http://<server>:8000/
+   sudo reboot
+   ```
+   Use the server's **direct** LAN address, not the https name: direct LAN connections need no login, and
+   anything through the proxy does (see [LIMITATIONS.md](LIMITATIONS.md)).
+
+The installer is safe to run again, for example to change the address. Optional settings, given as
+environment variables before the command:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KIOSK_ROTATE` | `90` | Screen rotation: `0`, `90`, `180` or `270`. Use `270` if the picture is upside down |
+| `KIOSK_SCALE` | `1.5` | 1920x1200 at 1.5 is 1280x800, the size the app is designed for |
+| `KIOSK_OUTPUT` | `DSI-2` | Display connector (`wlr-randr` lists them) |
+| `KIOSK_MODE` | `1200x1920` | The panel's native mode |
+
+## What the installer changes
+
+| What | Where | Why |
+|---|---|---|
+| Chromium, emoji font, unattended-upgrades | packages | The app's icons are emoji; without the font they are empty boxes |
+| Updates from Debian security and the Raspberry Pi archive | `/etc/apt/apt.conf.d/51kiosk-unattended` | Chromium comes from the Raspberry Pi archive. Nothing reboots on its own |
+| System log in RAM | `/etc/systemd/journald.conf.d/10-kiosk-volatile.conf` | Fewer SD card writes. The log is lost at reboot |
+| Desktop autologin, no on-screen keyboard | `raspi-config` | No typing on the kiosk |
+| Rotation and scale | `~/.config/kanshi/config` | Landscape; touch follows the rotation |
+| Real touch, not mouse emulation | `~/.config/labwc/rc.xml` | Swipes scroll instead of dragging |
+| Invisible pointer | `~/.local/share/icons/kiosk-blank`, `~/.config/labwc/environment` | labwc has no setting to hide it |
+| The session runs only kanshi and the launcher | `~/.config/labwc/autostart` | Replaces the desktop, taskbar and keyring prompts |
+| Launcher and its address | `~/.local/bin/kitty-kiosk`, `~/.config/kitty-kiosk.env` | See below |
+
+The launcher waits until the server answers `/api/health`, so a boot while the server is down doesn't end on
+an error page. It then starts Chromium in kiosk mode and starts it again a few seconds after it exits or
+crashes. It marks the last run as clean first, so there is never a "restore pages?" bubble after a power cut.
+Chromium's flags turn off pinch zoom and swipe-back, and its disk cache lives in RAM.
+
+Once the app is loaded, it looks after itself. It reloads when a new version is deployed (it watches
+`/api/health`) and reconnects live video on its own.
+
+Swap on Raspberry Pi OS is already in RAM (zram), and the root filesystem is already mounted `noatime`.
+
+## Day to day
+
+- **Getting out of the kiosk:** SSH in, or plug in a USB keyboard and press Alt+F4. The launcher brings
+  Chromium back a few seconds later. To stop it for good, rename `~/.config/labwc/autostart` and reboot.
+- **Changing the address:** edit `~/.config/kitty-kiosk.env`, then `pkill -x chromium`.
+- **Power button:** one press of the Pi's button shuts it down cleanly (the desktop's power menu doesn't run).
+- **Screenshot over SSH:**
+  `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 grim /tmp/shot.png` (`sudo apt install grim`).
+- **Health:** `vcgencmd get_throttled` (want `0x0`), `journalctl -b`.
+
+## Read-only filesystem
+
+Not used, on purpose. Raspberry Pi OS can make the SD card read-only (`raspi-config`, Performance, Overlay File
+System), but every update or settings change then means turning it off, rebooting, changing things and turning
+it back on, and automatic updates are lost at every reboot. The things that actually ruin SD cards are
+undervoltage and sudden power loss, so the setup fixes those first (a proper supply, the log in RAM), and a
+cloned spare card covers the rest. Once the kiosk has run for weeks without changes, the overlay can be turned
+on with `sudo raspi-config nonint do_overlayfs 0`.
