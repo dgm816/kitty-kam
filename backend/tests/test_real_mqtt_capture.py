@@ -28,8 +28,8 @@ INSIDE_CAM = "test_cam_-_ankke_i91by"
 def settings():
     return replace(
         make_client().app.state.settings,
-        cats=("Ernie",),
-        labels=("cat", "dog"),
+        cats=("Pete", "Pedro"),
+        labels=("cat",),
         cam_outside=OUTSIDE_CAM,
         cam_inside=INSIDE_CAM,
     )
@@ -74,39 +74,35 @@ def test_the_fixture_is_real_frigate_output_with_the_quirks_we_depend_on():
 # --- replaying it ----------------------------------------------------------------------
 
 
-def test_every_real_message_is_handled_and_people_are_ignored():
+def test_every_real_message_is_handled_and_people_and_dogs_are_ignored():
     sightings = stored(replay())
-    assert set(sightings) == {"mhlqeb", "e84fb3", "tqevhr", "h1jkh2", "ltt4f6", "9bho8i", "0g2yoy"}
+    assert set(sightings) == {"mhlqeb", "e84fb3", "tqevhr", "h1jkh2", "ltt4f6", "0g2yoy"}
     assert "3a0p78" not in sightings  # the person
+    assert "9bho8i" not in sightings  # the dog: only cats are tracked
 
 
-def test_named_dogs_become_identified_sightings_on_the_right_side():
+def test_named_cats_become_identified_sightings_on_the_right_side():
     sightings = stored(replay())
-    assert (sightings["mhlqeb"].cat, sightings["mhlqeb"].where) == ("Ernie", Where.OUTSIDE)
-    assert (sightings["h1jkh2"].cat, sightings["h1jkh2"].where) == ("Ernie", Where.INSIDE)
-    assert (sightings["0g2yoy"].cat, sightings["0g2yoy"].where) == ("Ernie", Where.INSIDE)
+    assert (sightings["mhlqeb"].cat, sightings["mhlqeb"].where) == ("Pete", Where.OUTSIDE)
+    assert (sightings["h1jkh2"].cat, sightings["h1jkh2"].where) == ("Pete", Where.INSIDE)
+    assert (sightings["0g2yoy"].cat, sightings["0g2yoy"].where) == ("Pete", Where.INSIDE)
 
 
-def test_dogs_and_cats_that_are_not_ours_are_stored_unidentified_and_change_nothing():
+def test_cats_that_are_not_ours_are_stored_unidentified_and_change_nothing():
     sightings = stored(replay())
-    for suffix in (
-        "e84fb3",
-        "tqevhr",
-        "9bho8i",
-        "ltt4f6",
-    ):  # Ollie twice, an unnamed dog, a misdetected "cat"
+    for suffix in ("e84fb3", "tqevhr", "ltt4f6"):  # "Mittens" twice, a cat nobody named
         assert sightings[suffix].cat is None, suffix
 
 
 def test_an_event_is_over_when_end_time_is_set_not_when_active_goes_false():
     sightings = stored(replay())
-    for suffix in ("mhlqeb", "h1jkh2", "0g2yoy", "e84fb3", "9bho8i", "ltt4f6"):
+    for suffix in ("mhlqeb", "h1jkh2", "0g2yoy", "e84fb3", "ltt4f6"):
         assert not sightings[suffix].active, (
             suffix
         )  # they have an end_time, even though active=True
         end = datetime.fromtimestamp(after(suffix)["end_time"], tz=UTC)
         assert sightings[suffix].at == end
-    # Ollie went still ("active": false) but Frigate is still tracking him: he is not over.
+    # Mittens went still ("active": false) but Frigate is still tracking her: she is not over.
     assert sightings["tqevhr"].active
     assert sightings["tqevhr"].at == datetime.fromtimestamp(after("tqevhr")["frame_time"], tz=UTC)
 
@@ -123,7 +119,7 @@ def test_a_name_that_only_arrives_in_the_final_message_still_counts():
     assert len(messages) == 3
     before_the_end = stored(replay(messages[:-1]))["0g2yoy"]
     assert before_the_end.cat is None and before_the_end.active  # tracked, but nobody knows who yet
-    assert stored(replay(messages))["0g2yoy"].cat == "Ernie"  # the 'end' message names him
+    assert stored(replay(messages))["0g2yoy"].cat == "Pete"  # the 'end' message names him
 
 
 def test_an_end_message_for_an_event_we_never_saw_start_is_still_recorded():
@@ -147,9 +143,9 @@ def test_replay_order_does_not_change_what_ends_up_stored():
 def test_both_cameras_seeing_the_same_cat_is_home_not_a_departure():
     tracker = replay()
     now = just_after_the_capture()
-    [ernie] = tracker.presence(now)
-    assert ernie.state is State.HERE and ernie.is_home  # seen on the inside camera seconds ago
-    assert ernie.last_seen_where is Where.INSIDE
+    pete = {p.cat: p for p in tracker.presence(now)}["Pete"]
+    assert pete.state is State.HERE and pete.is_home  # seen on the inside camera seconds ago
+    assert pete.last_seen_where is Where.INSIDE
     tracker.sync_journal(now)
     assert tracker.store.journal_between(now - timedelta(days=1), now + timedelta(days=1)) == []
 
@@ -158,20 +154,21 @@ def test_out_of_view_for_longer_than_the_gap_is_away_and_flagged_as_last_seen_in
     tracker = replay()
     soon = just_after_the_capture() + timedelta(minutes=8)
     later = just_after_the_capture() + timedelta(hours=5)
-    assert tracker.presence(soon)[0].state is State.OUT_OF_VIEW  # still within the 10 minute gap
-    [ernie] = tracker.presence(later)
-    assert ernie.state is State.AWAY and ernie.last_seen_where is Where.INSIDE
+    pete_soon = {p.cat: p for p in tracker.presence(soon)}["Pete"]
+    assert pete_soon.state is State.OUT_OF_VIEW  # still within the 10 minute gap
+    pete = {p.cat: p for p in tracker.presence(later)}["Pete"]
+    assert pete.state is State.AWAY and pete.last_seen_where is Where.INSIDE
     # The simple rule's weak spot: a cat last seen on the inside camera can't have walked out of
     # it, so this is more likely a nap out of view. The diagnostic makes that visible.
     flagged = tracker.lost_while_inside(later)
-    assert flagged["count"] == 1 and flagged["recent"][0]["cat"] == "Ernie"
+    assert flagged["count"] == 1 and flagged["recent"][0]["cat"] == "Pete"
 
 
 @pytest.mark.parametrize("index", range(len(MESSAGES)))
 def test_normalizing_a_real_message_never_raises_and_only_keeps_what_it_should(index):
     message = MESSAGES[index]["after"]
     result = normalize_event(message, settings())
-    if message["label"] == "person":
+    if message["label"] != "cat":  # the person and the dog
         assert result is None
     else:
         assert result is not None and result.event_id == message["id"]

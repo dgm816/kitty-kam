@@ -33,11 +33,16 @@ def test_named_cat_is_identified_case_insensitively():
     assert s.cat == "Pete" and s.where is Where.INSIDE
 
 
-def test_real_named_dog_is_identified_when_testing_with_dogs():
+def test_real_named_cat_is_identified():
     event = next(e for e in EVENTS if e["sub_label"])
-    cfg = settings(cats=("Ernie",), labels=("cat", "dog"), cam_outside=event["camera"])
-    s = normalize_event(event, cfg)
-    assert s.cat == "Ernie" and s.where is Where.OUTSIDE
+    s = normalize_event(event, settings(cam_outside=event["camera"]))
+    assert s.cat == "Pete" and s.where is Where.OUTSIDE
+
+
+def test_other_animals_can_count_as_cats_when_listed_in_labels():
+    event = {**real("dog"), "camera": "cam_out", "sub_label": "Pete"}
+    assert normalize_event(event, settings()) is None  # only cats by default
+    assert normalize_event(event, settings(labels=("cat", "dog"))).cat == "Pete"
 
 
 def test_sub_label_that_is_not_one_of_our_cats_is_unidentified():

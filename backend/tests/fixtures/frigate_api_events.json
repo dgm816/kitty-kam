@@ -44,7 +44,7 @@
   {
     "id": "1796254355.055145-2p7j7x",
     "camera": "test_-_reolink_rlc-811a",
-    "label": "dog",
+    "label": "cat",
     "zones": [],
     "start_time": 1796254355.055145,
     "end_time": 1796254368.194952,
@@ -52,7 +52,7 @@
     "has_snapshot": true,
     "plus_id": null,
     "retain_indefinitely": false,
-    "sub_label": "Ernie",
+    "sub_label": "Pete",
     "top_score": null,
     "false_positive": null,
     "box": null,
