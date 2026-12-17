@@ -12,7 +12,7 @@ Read `docs/PLAN.md` first. It holds the decisions already made. Do not re-litiga
 
 - `backend/`   FastAPI app, Frigate/MQTT integration, SQLite (Python 3.12+)
 - `frontend/`  Svelte + Vite + TypeScript PWA
-- `kiosk/`     Raspberry Pi kiosk: `install.sh`, the Chromium launcher and its config files
+- `kiosk/`     Raspberry Pi kiosk: `install.sh`, the Chromium launcher, the backlight helper and their config files
 - `docs/`      `PLAN.md` (decisions), `DEPLOY.md` (install), `KIOSK.md` (the Pi), `LIMITATIONS.md` (known limits and gotchas)
 
 Keep this section current as code lands.
@@ -59,6 +59,7 @@ Frontend (run from `frontend/`):
 - **Cat photos only ever come from a cat's own name.** `/api/cats/{name}/photo` checks the name against `KITTY_CATS` before asking Frigate for anything (so the URL can't drive arbitrary Frigate queries), picks the best recent named event with `photos.best_event`, and asks for a clean crop (`bbox=0&timestamp=0`). They need snapshots enabled in Frigate. The result is cached for 2 minutes and sent with an ETag.
 - **Sessions are server-side and revocable.** The cookie is an opaque random value; only its SHA-256 is stored (`sessions` table). Devices slide (`KITTY_SESSION_IDLE_DAYS`) up to a hard cap (`KITTY_SESSION_MAX_DAYS`); guests have a fixed end that is never extended and are view-only by default (the middleware 403s unsafe methods except logout). Invites are hashed and single use. A changed `KITTY_PASSWORD` signs everyone out (fingerprint in `meta`). The admin page and `/admin/stats.json` (Uptime Kuma) exist only for a direct LAN connection with a non-rebindable Host, return 404 otherwise, and admin POSTs need a JSON body, the `X-Kitty-Admin` header and a same-site Origin. Keep session management out of the main UI.
 - **Auth fails closed.** Every `/api/*` route and every WebSocket is behind `AuthMiddleware` except the few in `OPEN_PATHS`. A request carrying proxy headers is never treated as LAN. Any new endpoint is protected by default; don't add it to `OPEN_PATHS` without a reason.
+- **The kiosk's real backlight goes through a helper.** Only a page opened with `?backlight=1` (the kiosk launcher adds it) calls `kiosk/kitty-backlight` on `127.0.0.1:8765`; phones never do. The helper accepts only the origin of `KIOSK_URL`, never turns the panel fully off, and goes back to full brightness if the page is silent for 5 minutes, so keep the app's once-a-minute resend. The app decides when to dim (`ambient.svelte.ts`); don't add a second idle timer on the Pi. Kiosk scripts use only the standard library and stock Raspberry Pi OS packages, and must pass shellcheck.
 - Keep dependencies small. Prefer the standard library and existing deps over adding new ones. The kiosk is a Pi 5, so mind the frontend bundle size and render cost.
 - **Docs travel with the code.** A new setting goes in `config.py`, `.env.example`, the Unraid template and the README table together. A newly found limit or Frigate quirk goes in `docs/LIMITATIONS.md`, not only in a comment. Real hostnames, IPs and personal setup details never go in the repo.
 - Match the existing code style. Add tests for backend logic (presence fusion, event parsing, stats).

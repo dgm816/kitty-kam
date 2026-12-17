@@ -60,6 +60,8 @@ environment variables before the command:
 | Invisible pointer | `~/.local/share/icons/kiosk-blank`, `~/.config/labwc/environment` | labwc has no setting to hide it |
 | The session runs only kanshi and the launcher | `~/.config/labwc/autostart` | Replaces the desktop, taskbar and keyring prompts |
 | Launcher and its address | `~/.local/bin/kitty-kiosk`, `~/.config/kitty-kiosk.env` | See below |
+| Backlight helper | `~/.local/bin/kitty-backlight`, user service `kitty-backlight` | Real dimming, see below |
+| Chromium policy | `/etc/chromium/policies/managed/kitty-kiosk.json` | Lets the app call the helper without a permission prompt |
 
 The launcher waits until the server answers `/api/health`, so a boot while the server is down doesn't end on
 an error page. It then starts Chromium in kiosk mode and starts it again a few seconds after it exits or
@@ -68,6 +70,22 @@ Chromium's flags turn off pinch zoom and swipe-back, and its disk cache lives in
 
 Once the app is loaded, it looks after itself. It reloads when a new version is deployed (it watches
 `/api/health`) and reconnects live video on its own.
+
+## Backlight
+
+The app dims the picture with a dark overlay. On the kiosk it also dims the screen's real backlight: the
+launcher opens the app with `?backlight=1`, and the app then tells a small helper on the Pi
+(`kitty-backlight`, a systemd user service listening only on `127.0.0.1:8765`) what level it wants. Awake is
+full brightness; dimmed is 25% by day and the panel's lowest setting at night (the app's night window). The
+lowest setting is never off, so the clock stays readable, and touch works at any brightness. These levels are
+fixed in `frontend/src/lib/backlight.ts` for now.
+
+The helper only accepts requests from the app's address (the origin of `KIOSK_URL`), fades over a second, and
+starts at full brightness. The app repeats its level every minute; if the helper hears nothing for 5 minutes
+it goes back to full brightness, so a crashed or stuck page is never hidden behind a dark screen.
+
+Chromium 156 lets a page on the LAN call the Pi itself without asking; the policy file pre-approves the app's
+address in case a later version starts asking (Local Network Access).
 
 Swap on Raspberry Pi OS is already in RAM (zram), and the root filesystem is already mounted `noatime`.
 
@@ -79,7 +97,9 @@ Swap on Raspberry Pi OS is already in RAM (zram), and the root filesystem is alr
 - **Power button:** one press of the Pi's button shuts it down cleanly (the desktop's power menu doesn't run).
 - **Screenshot over SSH:**
   `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 grim /tmp/shot.png` (`sudo apt install grim`).
-- **Health:** `vcgencmd get_throttled` (want `0x0`), `journalctl -b`.
+- **Health:** `vcgencmd get_throttled` (want `0x0`), `journalctl -b`, and for the backlight helper
+  `journalctl --user-unit kitty-backlight`.
+- **Backlight by hand:** `cat /sys/class/backlight/*/brightness` (0 to 31). Your user can write it.
 
 ## Read-only filesystem
 

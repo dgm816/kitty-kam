@@ -111,8 +111,8 @@ A touch wakes it (that first tap is swallowed, so nothing is pressed by accident
 cat arriving or leaving: it pops up a "Pete is home!" message, then dims again after a minute.
 Between 21:00 and 07:00 it dims further. All of this is set by the template's dim fields.
 
-This dims the *picture*; a browser can't change the real backlight. On the Pi display the backlight
-itself needs a small helper on the Pi, which comes later.
+This dims the *picture*; a browser can't change the real backlight. On the kiosk a small helper on the Pi
+dims the backlight too (see [KIOSK.md](KIOSK.md#backlight)).
 
 To try it without waiting, add these to the page address: `?idle=10` dims after 10 seconds, and
 `?demo=40` fakes a cat arriving or leaving every 40 seconds, e.g.

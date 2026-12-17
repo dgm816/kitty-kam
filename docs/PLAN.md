@@ -39,12 +39,12 @@ Frigate ──MQTT events──▶ backend (FastAPI) ──▶ SQLite
 
 1. ~~Skeleton~~ (done)
 2. ~~Live view~~ (done: relayed over WebSocket; use H.264 streams)
-3. ~~Ambient mode~~ (done: idle dimming, tap-to-wake, arrival toasts; real backlight control comes with the Pi)
+3. ~~Ambient mode~~ (done: idle dimming, tap-to-wake, arrival toasts; the kiosk dims the real backlight)
 4. ~~Events and presence~~ (done)
 5. ~~Journal and quick actions~~ (done: automatic entries, one-tap entries with undo, daily summary)
 6. ~~Stats~~ (done: arrival/departure heatmap by weekday and hour, trips per day, busiest times, longest outing, table view)
 7. ~~Polish~~ (done: arrival chime with a mute toggle, per-cat photos, push notifications, installable PWA with an offline page, server-side sessions with guest links and the admin page)
-8. **Pi kiosk** (in progress): ~~boot to Chromium kiosk, recovery when the server is down~~ (done: `kiosk/install.sh`, see [KIOSK.md](KIOSK.md)); next, the backlight helper for real dimming.
+8. ~~Pi kiosk~~ (done: boot to Chromium kiosk, recovery when the server is down, real backlight dimming; `kiosk/install.sh`, see [KIOSK.md](KIOSK.md)). Later: make the backlight levels settings.
 9. **Later**: temperature sensors via HA/MQTT.
 
 ## Open items

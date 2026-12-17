@@ -1,0 +1,12 @@
+# Kitty Kam backlight helper (see kitty-backlight). A systemd user service, so it
+# runs as the kiosk user, who can write the backlight through the video group.
+[Unit]
+Description=Kitty Kam backlight helper
+
+[Service]
+ExecStart=%h/.local/bin/kitty-backlight
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

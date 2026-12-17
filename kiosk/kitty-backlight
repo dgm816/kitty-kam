@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Kitty Kam backlight helper: lets the kiosk page set the screen's real backlight.
+
+A web page can't write /sys/class/backlight, so the app (opened with ?backlight=1)
+POSTs {"level": 0..1} to this helper on 127.0.0.1, and the helper fades the
+backlight there. Level 0 means the panel's lowest setting, never off, so the
+clock on the dimmed screen stays readable and a dark screen always still works.
+
+Only the app's own origin (from KIOSK_URL in ~/.config/kitty-kiosk.env) is
+accepted. If the page goes quiet for WATCHDOG_S while the screen is dimmed
+(Chromium crashed, the app is stuck), the backlight goes back to full, so a
+dark screen never hides a problem. Run by the kitty-backlight user service.
+"""
+
+import json
+import os
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+PORT = 8765
+FADE_S = 1.0
+WATCHDOG_S = 300
+ENV_FILE = Path.home() / ".config" / "kitty-kiosk.env"
+
+
+def allowed_origin(env_file: Path) -> str:
+    """The origin of KIOSK_URL, e.g. http://192.168.1.10:8000."""
+    for line in env_file.read_text().splitlines():
+        if line.startswith("KIOSK_URL="):
+            url = urlsplit(line.split("=", 1)[1].strip().strip("\"'"))
+            return f"{url.scheme}://{url.netloc}"
+    raise SystemExit(f"KIOSK_URL not found in {env_file}")
+
+
+def find_backlight() -> Path:
+    if os.environ.get("KIOSK_BACKLIGHT"):  # for testing against a fake device
+        return Path(os.environ["KIOSK_BACKLIGHT"])
+    devices = sorted(Path("/sys/class/backlight").glob("*"))
+    if not devices:
+        raise SystemExit("no backlight device in /sys/class/backlight")
+    return devices[0]
+
+
+def to_raw(level: float, maximum: int) -> int:
+    """0..1 to the device's scale; 0 is the lowest setting that is still on."""
+    level = min(1.0, max(0.0, level))
+    return max(1, round(level * maximum))
+
+
+class Backlight:
+    def __init__(self, device: Path):
+        self.device = device
+        self.maximum = int((device / "max_brightness").read_text())
+        self.target = self.maximum
+        self.last_heard = time.monotonic()
+        self.wake = threading.Event()
+        self.lock = threading.Lock()
+
+    def read(self) -> int:
+        return int((self.device / "brightness").read_text())
+
+    def write(self, raw: int) -> None:
+        (self.device / "brightness").write_text(str(raw))
+
+    def set_level(self, level: float) -> None:
+        with self.lock:
+            self.target = to_raw(level, self.maximum)
+            self.last_heard = time.monotonic()
+        self.wake.set()
+
+    def run(self) -> None:
+        """Fade towards the target; enforce the watchdog."""
+        while True:
+            self.wake.wait(timeout=10)
+            self.wake.clear()
+            with self.lock:
+                if time.monotonic() - self.last_heard > WATCHDOG_S and self.target < self.maximum:
+                    print("no word from the page; back to full brightness", flush=True)
+                    self.target = self.maximum
+                target = self.target
+            current = self.read()
+            steps = abs(target - current)
+            for _ in range(steps):
+                if self.wake.is_set():
+                    break  # a newer target arrived; fade towards that instead
+                current += 1 if target > current else -1
+                self.write(current)
+                time.sleep(FADE_S / steps)
+
+
+def make_handler(backlight: Backlight, origin: str):
+    class Handler(BaseHTTPRequestHandler):
+        def cors(self) -> bool:
+            if self.headers.get("Origin") != origin:
+                self.send_response(403)
+                self.end_headers()
+                return False
+            return True
+
+        def headers_for(self, code: int) -> None:
+            self.send_response(code)
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "POST")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Vary", "Origin")
+
+        def do_OPTIONS(self):
+            if self.cors():
+                self.headers_for(204)
+                self.end_headers()
+
+        def do_POST(self):
+            if self.path != "/backlight" or not self.cors():
+                return
+            try:
+                length = min(int(self.headers.get("Content-Length", 0)), 1024)
+                level = float(json.loads(self.rfile.read(length))["level"])
+            except (ValueError, KeyError, TypeError):
+                self.headers_for(400)
+                self.end_headers()
+                return
+            backlight.set_level(level)
+            self.headers_for(204)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass  # one line per request every minute is noise
+
+    return Handler
+
+
+def main() -> None:
+    origin = allowed_origin(ENV_FILE)
+    backlight = Backlight(find_backlight())
+    backlight.set_level(1.0)  # start bright, whatever state a crash left behind
+    threading.Thread(target=backlight.run, daemon=True).start()
+    server = HTTPServer(("127.0.0.1", PORT), make_handler(backlight, origin))
+    print(f"{backlight.device} 0..{backlight.maximum}; accepting {origin} on :{PORT}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        print(__doc__)
+        sys.exit(0)
+    os.umask(0o022)
+    main()

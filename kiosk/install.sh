@@ -93,6 +93,23 @@ cat >"$config/kitty-kiosk.env" <<EOF
 KIOSK_URL=$url
 EOF
 
+step "Backlight helper (the app dims the real backlight through it)"
+install -D -m 755 "$here/kitty-backlight" "$HOME/.local/bin/kitty-backlight"
+install -D -m 644 "$here/kitty-backlight.service" "$config/systemd/user/kitty-backlight.service"
+systemctl --user daemon-reload 2>/dev/null || true
+if ! systemctl --user enable kitty-backlight.service 2>/dev/null; then
+  # No user session bus (e.g. over SSH before the first desktop login): enable it by hand.
+  mkdir -p "$config/systemd/user/default.target.wants"
+  ln -sf "$config/systemd/user/kitty-backlight.service" "$config/systemd/user/default.target.wants/"
+fi
+systemctl --user restart kitty-backlight.service 2>/dev/null || true
+# Let the app's page call the helper on 127.0.0.1 without Chromium asking for
+# permission (Local Network Access); nobody can answer a prompt on a kiosk.
+origin="$(python3 -c 'import sys, urllib.parse as u; p = u.urlsplit(sys.argv[1]); print(f"{p.scheme}://{p.netloc}")' "$url")"
+sudo install -d /etc/chromium/policies/managed
+printf '{\n  "LocalNetworkAccessAllowedForUrls": ["%s"]\n}\n' "$origin" |
+  sudo tee /etc/chromium/policies/managed/kitty-kiosk.json >/dev/null
+
 step "Desktop session: only the screen setup and the kiosk"
 # This replaces the desktop's autostart (file manager, taskbar, keyring prompts).
 cat >"$config/labwc/autostart" <<EOF

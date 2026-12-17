@@ -52,6 +52,7 @@ What the app can't do, and the places where it surprises people. Decisions are i
 - **Emoji are the app's icons.** A Pi without `fonts-noto-color-emoji` shows empty boxes in the menu. The installer adds the font.
 - **The kiosk's log lives in RAM** to spare the SD card, so it is gone after a reboot. To investigate a crash, look before rebooting.
 - **The SD card is not read-only.** See [KIOSK.md](KIOSK.md) for why, and how to turn the overlay on.
+- **The backlight helper trusts one origin.** It takes orders only from the address in `KIOSK_URL`. Change that address with the installer (or restart the helper after editing it), or dimming silently stops working; the overlay still dims.
 - **The installer replaces the desktop session.** The file manager, taskbar and keyring don't start. Rename `~/.config/labwc/autostart` to get the desktop back.
 
 ## Networking
@@ -65,7 +66,7 @@ What the app can't do, and the places where it surprises people. Decisions are i
 
 - **One container, one SQLite file.** There is one writer and no high availability. Back up the data folder (`/data`) to keep the history, the sessions and the push key.
 - **Everything polls.** The UI refreshes presence every 5 seconds, not over a live channel. It is fine for two cats and a handful of devices; it is not designed to scale.
-- **The kiosk's "dimming" is a CSS veil.** It darkens the page but not the backlight. Real backlight control comes with the Pi kiosk work.
+- **Only the kiosk dims the real backlight.** Everywhere else, dimming is a dark overlay on the page. The kiosk's levels (25% by day, lowest at night) are fixed in code, not settings yet.
 - **Time zones.** The backend uses UTC and the browser buckets days by its own local clock. Mock-mode history uses the container's `TZ`.
 - **The schema has migrations only where they were needed.** Any database change needs a migration in `Store._migrate`, because the live database already exists.
-- **Not built yet:** temperature and other sensors (Home Assistant over MQTT), and real backlight dimming on the kiosk.
+- **Not built yet:** temperature and other sensors (Home Assistant over MQTT).

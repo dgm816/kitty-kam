@@ -6,6 +6,8 @@ set -u
 . "$HOME/.config/kitty-kiosk.env"
 
 health="${KIOSK_URL%/}/api/health"
+# ?backlight=1 makes the app drive the real backlight through kitty-backlight.
+page="${KIOSK_URL%/}/?backlight=1"
 prefs="$HOME/.config/chromium/Default/Preferences"
 
 while true; do
@@ -20,7 +22,7 @@ while true; do
 
   # --disable-pinch and --overscroll-history-navigation=0: no zooming, no swipe-back.
   # The disk cache goes to RAM (/dev/shm) to spare the SD card.
-  chromium --kiosk "$KIOSK_URL" \
+  chromium --kiosk "$page" \
     --ozone-platform=wayland \
     --noerrdialogs --disable-infobars --no-first-run \
     --disable-session-crashed-bubble \
