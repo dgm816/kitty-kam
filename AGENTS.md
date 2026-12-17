@@ -12,7 +12,8 @@ Read `docs/PLAN.md` first. It holds the decisions already made. Do not re-litiga
 
 - `backend/`   FastAPI app, Frigate/MQTT integration, SQLite (Python 3.12+)
 - `frontend/`  Svelte + Vite + TypeScript PWA
-- `docs/`      `PLAN.md` (decisions), `DEPLOY.md` (install), `LIMITATIONS.md` (known limits and gotchas)
+- `kiosk/`     Raspberry Pi kiosk: `install.sh`, the Chromium launcher and its config files
+- `docs/`      `PLAN.md` (decisions), `DEPLOY.md` (install), `KIOSK.md` (the Pi), `LIMITATIONS.md` (known limits and gotchas)
 
 Keep this section current as code lands.
 

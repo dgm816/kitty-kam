@@ -46,6 +46,14 @@ What the app can't do, and the places where it surprises people. Decisions are i
 - **Notifications are best effort.** Only entries created in the last 15 minutes are announced, each only once per phone. A restart or backfill never replays old news. A phone that is off or out of signal gets the message only if the push service still holds it.
 - **The service worker caches almost nothing** (only the offline page), so the app can reload itself after a deploy. The kiosk and phones check the version in `/api/health` and reload when it changes.
 
+## The kiosk
+
+- **Power: 5 V at 5 A, or it misbehaves.** USB-C chargers, even large Apple ones, give a Pi 5 only 5 V at 3 A, and it then reports undervoltage at boot, slows itself down and risks corrupting the SD card. Use the official 27 W supply. `vcgencmd get_throttled` should be `0x0`.
+- **Emoji are the app's icons.** A Pi without `fonts-noto-color-emoji` shows empty boxes in the menu. The installer adds the font.
+- **The kiosk's log lives in RAM** to spare the SD card, so it is gone after a reboot. To investigate a crash, look before rebooting.
+- **The SD card is not read-only.** See [KIOSK.md](KIOSK.md) for why, and how to turn the overlay on.
+- **The installer replaces the desktop session.** The file manager, taskbar and keyring don't start. Rename `~/.config/labwc/autostart` to get the desktop back.
+
 ## Networking
 
 - **It is hostname-bound.** Phones reach the app by its https name. At home that name should resolve to the proxy on the LAN (split-horizon DNS) and from outside to your public address. If a phone has a VPN that changes DNS, it can end up looking like an outside visitor.
@@ -60,4 +68,4 @@ What the app can't do, and the places where it surprises people. Decisions are i
 - **The kiosk's "dimming" is a CSS veil.** It darkens the page but not the backlight. Real backlight control comes with the Pi kiosk work.
 - **Time zones.** The backend uses UTC and the browser buckets days by its own local clock. Mock-mode history uses the container's `TZ`.
 - **The schema has migrations only where they were needed.** Any database change needs a migration in `Store._migrate`, because the live database already exists.
-- **Not built yet:** temperature and other sensors (Home Assistant over MQTT), and the Pi kiosk setup (boot to Chrome, wake and sleep, recovery when the server is down).
+- **Not built yet:** temperature and other sensors (Home Assistant over MQTT), and real backlight dimming on the kiosk.

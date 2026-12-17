@@ -52,7 +52,7 @@ Production is an Unraid container installed from the template in `unraid/`; [doc
 2. Install the container and fill in Frigate, MQTT, the two camera names and the cat names.
 3. Check `/api/status`: `mqtt_connected` should be `true` and `sightings_stored` should climb.
 4. Put it behind an HTTPS reverse proxy (with WebSockets on) for phones, and set a password and `KITTY_PUBLIC_URL`.
-5. Point the kiosk at the direct `http://<host>:8000` address, which needs no login.
+5. Set up the kiosk with `kiosk/install.sh http://<host>:8000/` on the Pi ([docs/KIOSK.md](docs/KIOSK.md)). It uses the direct address, which needs no login.
 
 Camera streams should be **H.264**. H.265 cameras play badly or not at all in browsers.
 
@@ -95,6 +95,7 @@ Everything is an environment variable. `.env.example` and `unraid/kitty-kam.xml`
   - `auth.py`, `admin.py` sessions, invites and the LAN-only admin page
   - `push.py`, `photos.py`, `live.py`, `frigate.py`, `mqtt.py`
 - `frontend/` Svelte + Vite + TypeScript PWA
+- `kiosk/` the Raspberry Pi kiosk: installer, Chromium launcher and settings
 - `unraid/` the Unraid template, `docs/` guides, `scripts/` smoke test and icon generator
 
 Backend tests: `uv run pytest` in `backend/`. Frontend unit tests: `npm test` in `frontend/` (pure logic only).
@@ -102,6 +103,7 @@ Backend tests: `uv run pytest` in `backend/`. Frontend unit tests: `npm test` in
 ## Documentation
 
 - [docs/DEPLOY.md](docs/DEPLOY.md) installing, updating, login, admin page, notifications
+- [docs/KIOSK.md](docs/KIOSK.md) the Raspberry Pi kiosk: hardware, install, day to day
 - [docs/LIMITATIONS.md](docs/LIMITATIONS.md) known limits and the corners where things go wrong
 - [docs/PLAN.md](docs/PLAN.md) decisions made and the roadmap
 - [AGENTS.md](AGENTS.md) conventions for AI coding agents working in the repo

@@ -33,7 +33,7 @@ To roll back, edit the container and set the repository to an older tag, for exa
 Set **Login password** in the template (and optionally the user, default `kitty`). Then:
 
 - Devices on your LAN that open the app **directly** (`http://<unraid-host>:8000`) skip the login.
-  Point the kiosk at that address.
+  Point the kiosk at that address (see [KIOSK.md](KIOSK.md)).
 - Anything that arrives through Nginx Proxy Manager is **always** asked to log in, even a device
   on your LAN, because requests that carry proxy headers are never treated as local. This is
   deliberate: NPM itself sits on your LAN, so trusting its address would let the whole internet in.

@@ -44,7 +44,7 @@ Frigate ──MQTT events──▶ backend (FastAPI) ──▶ SQLite
 5. ~~Journal and quick actions~~ (done: automatic entries, one-tap entries with undo, daily summary)
 6. ~~Stats~~ (done: arrival/departure heatmap by weekday and hour, trips per day, busiest times, longest outing, table view)
 7. ~~Polish~~ (done: arrival chime with a mute toggle, per-cat photos, push notifications, installable PWA with an offline page, server-side sessions with guest links and the admin page)
-8. **Pi kiosk** (next, when the hardware arrives): boot to Chrome kiosk, backlight helper, wake/sleep, recovery when the server is down.
+8. **Pi kiosk** (in progress): ~~boot to Chromium kiosk, recovery when the server is down~~ (done: `kiosk/install.sh`, see [KIOSK.md](KIOSK.md)); next, the backlight helper for real dimming.
 9. **Later**: temperature sensors via HA/MQTT.
 
 ## Open items
