@@ -464,6 +464,31 @@ class Store:
         with self._lock, self._db:
             self._db.execute("DELETE FROM auth_events WHERE at < ?", (before.timestamp(),))
 
+    # --- starting the history over ----------------------------------------
+
+    def reset_history(self, at: datetime) -> dict[str, int]:
+        """Forget every sighting, journal entry and sent notification, and start at `at`.
+
+        Sign-ins, push subscriptions and settings are kept. The start is remembered, so
+        events from before it (Frigate's backfill after a restart) are never taken in again.
+        """
+        with self._lock, self._db:
+            counts = {
+                table: self._db.execute(f"DELETE FROM {table}").rowcount
+                for table in ("sightings", "journal", "push_log")
+            }
+            self._db.execute(
+                "INSERT INTO meta (key, value) VALUES ('history_start', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(at.timestamp()),),
+            )
+        return counts
+
+    def history_start(self) -> datetime | None:
+        """When the history was last started over, if ever."""
+        value = self.meta_get("history_start")
+        return _dt(float(value)) if value else None
+
     def meta_get(self, key: str) -> str | None:
         with self._lock:
             row = self._db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()

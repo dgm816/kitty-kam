@@ -65,6 +65,10 @@ rollback tag:
     DOCKER_HOST=ssh://{{unraid_host}} KITTY_VERSION={{tag}} KITTY_DATA_HOST={{unraid_data}} \
         KITTY_CONTAINER={{dev_name}} KITTY_PORT={{dev_port}} docker compose -p {{dev_name}} up -d --no-build
 
+# Start the history over in a container on the Unraid host (asks first, backs up): just reset-history
+reset-history container="kitty-kam":
+    DOCKER_HOST=ssh://{{unraid_host}} docker exec -it {{container}} python -m app.reset
+
 # Tail the dev instance's logs on the Unraid host
 logs:
     DOCKER_HOST=ssh://{{unraid_host}} docker logs -f --tail 100 {{dev_name}}

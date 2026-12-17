@@ -50,6 +50,10 @@ class Tracker:
         s = normalize_event(event, self.settings)
         if s is None or not s.event_id:
             return None
+        # Events that began before the history was started over stay forgotten.
+        start = self.store.history_start()
+        if start and (s.started or s.at) < start:
+            return None
         was_cat = self.store.upsert(s)
         self.last_event_at = datetime.now(UTC)
         # Only identified cats make journal entries, so only a change involving one matters:
@@ -60,7 +64,10 @@ class Tracker:
 
     async def backfill(self, frigate: FrigateClient, hours: int = 24) -> int:
         """Load recent history from Frigate's API so a restart doesn't forget the day."""
-        after = (datetime.now(UTC) - timedelta(hours=hours)).timestamp()
+        after = datetime.now(UTC) - timedelta(hours=hours)
+        if (start := self.store.history_start()) and start > after:
+            after = start  # nothing from before a reset
+        after = after.timestamp()
         events = await frigate.events(after=after, limit=500)
         count = sum(1 for e in events if self.ingest(e, sync=False))
         self.sync_journal()  # once, after the whole backlog is in

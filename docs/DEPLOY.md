@@ -28,6 +28,26 @@ Push to `main`. When CI is green, use **Check for updates** and **Apply update**
 To roll back, edit the container and set the repository to an older tag, for example
 `ghcr.io/dgm816/kitty-kam:1a2b3c4`.
 
+## Starting the history over
+
+Testing leaves sightings and journal entries behind (a stand-in animal, misdetections while Frigate
+is being tuned). To start fresh:
+
+```sh
+docker exec -it kitty-kam python -m app.reset
+```
+
+or from a checkout, `just reset-history` (it runs the same over SSH; pass the container name if it
+isn't `kitty-kam`). It asks first, copies the database to `kitty-before-reset-<time>.db` in the
+appdata folder, then removes every sighting, journal entry (tapped ones too) and notification record.
+Sign-ins, phones' notification subscriptions, the push key and settings are kept, so nobody has to
+sign in or turn notifications on again. It is safe while the app runs; the screens catch up within
+seconds.
+
+The reset time is remembered: events that began before it are ignored from then on, so the backfill
+from Frigate after a restart can't bring the test events back. To undo a reset, stop the container
+and put the backup copy back as `kitty.db`.
+
 ## Login
 
 Set **Login password** in the template (and optionally the user, default `kitty`). Then:
