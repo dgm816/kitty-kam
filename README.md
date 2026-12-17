@@ -96,7 +96,7 @@ Everything is an environment variable. `.env.example` and `unraid/kitty-kam.xml`
   - `push.py`, `photos.py`, `live.py`, `frigate.py`, `mqtt.py`
 - `frontend/` Svelte + Vite + TypeScript PWA
 - `kiosk/` the Raspberry Pi kiosk: installer, Chromium launcher and settings
-- `unraid/` the Unraid template, `docs/` guides, `scripts/` smoke test and icon generator
+- `unraid/` the Unraid template, `docs/` guides, `scripts/` smoke test and icon and splash generators
 
 Backend tests: `uv run pytest` in `backend/`. Frontend unit tests: `npm test` in `frontend/` (pure logic only).
 

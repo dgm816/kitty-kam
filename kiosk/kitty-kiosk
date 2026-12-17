@@ -12,7 +12,7 @@ prefs="$HOME/.config/chromium/Default/Preferences"
 
 while true; do
   # Wait for the server, so a boot while it is down doesn't land on an error page.
-  until curl -sf -m 5 "$health" >/dev/null; do sleep 5; done
+  until curl -sf -m 3 "$health" >/dev/null; do sleep 2; done
 
   # Mark the last run as a clean exit, so Chromium shows no "restore pages?" bubble
   # after a power cut or a crash.
@@ -21,6 +21,7 @@ while true; do
   fi
 
   # --disable-pinch and --overscroll-history-navigation=0: no zooming, no swipe-back.
+  # --force-dark-mode: any frame before the page draws is dark grey, not white.
   # The disk cache goes to RAM (/dev/shm) to spare the SD card.
   chromium --kiosk "$page" \
     --ozone-platform=wayland \
@@ -29,6 +30,7 @@ while true; do
     --password-store=basic \
     --check-for-update-interval=31536000 \
     --disable-features=Translate \
+    --force-dark-mode \
     --disable-pinch --overscroll-history-navigation=0 \
     --autoplay-policy=no-user-gesture-required \
     --disk-cache-dir=/dev/shm/chromium-cache

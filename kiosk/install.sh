@@ -35,7 +35,7 @@ step() { printf '\n== %s\n' "$*"; }
 step "Packages: Chromium, emoji font (the app's icons), automatic updates"
 sudo apt-get update -q
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-  chromium fonts-noto-color-emoji unattended-upgrades curl
+  chromium fonts-noto-color-emoji unattended-upgrades curl swaybg plymouth plymouth-themes
 
 step "Automatic updates, including the Raspberry Pi archive"
 sudo install -m 644 "$here/unattended-raspberrypi.conf" /etc/apt/apt.conf.d/51kiosk-unattended
@@ -48,7 +48,7 @@ sudo install -m 644 "$here/journald-volatile.conf" /etc/systemd/journald.conf.d/
 sudo rm -rf /var/log/journal
 sudo systemctl restart systemd-journald
 
-step "Boot straight to the desktop, logged in as $USER"
+step "Log in automatically as $USER at boot"
 sudo raspi-config nonint do_boot_behaviour B4 >/dev/null 2>&1 || echo "(raspi-config not available, skipped)"
 
 step "No on-screen keyboard"
@@ -110,12 +110,36 @@ sudo install -d /etc/chromium/policies/managed
 printf '{\n  "LocalNetworkAccessAllowedForUrls": ["%s"]\n}\n' "$origin" |
   sudo tee /etc/chromium/policies/managed/kitty-kiosk.json >/dev/null
 
-step "Desktop session: only the screen setup and the kiosk"
-# This replaces the desktop's autostart (file manager, taskbar, keyring prompts).
+step "Kiosk session: only the screen setup and the kiosk, no desktop"
+# Raspberry Pi's session merges the desktop's autostart into ours; this one doesn't.
+sudo install -m 755 "$here/kitty-kiosk-session" /usr/local/bin/kitty-kiosk-session
+sudo install -m 644 "$here/kitty-kiosk.desktop" /usr/share/wayland-sessions/kitty-kiosk.desktop
+sudo sed -i 's/^#\?autologin-session=.*/autologin-session=kitty-kiosk/; s/^#\?user-session=.*/user-session=kitty-kiosk/' \
+  /etc/lightdm/lightdm.conf
+install -D -m 644 "$here/splash/splash.png" "$HOME/.local/share/kitty-kiosk/splash.png"
+# The startup screen stays up as the background until Chromium covers it.
 cat >"$config/labwc/autostart" <<EOF
+/usr/bin/swaybg -c '#0b0d12' -i $HOME/.local/share/kitty-kiosk/splash.png -m fill &
 /usr/bin/kanshi &
 $HOME/.local/bin/kitty-kiosk &
 EOF
+
+step "Startup screen: Kitty Kam boot splash, no rainbow, no boot text"
+theme=/usr/share/plymouth/themes/kitty-kam
+sudo install -d "$theme"
+sudo install -m 644 "$here/plymouth/kitty-kam.plymouth" "$here/splash/paw.png" "$here/splash/title.png" "$theme/"
+# The splash is drawn before the screen is rotated, so it turns the artwork itself, and
+# Plymouth turns the opposite way to the session.
+sed "s/^turn = TURN;/turn = $(((360 - rotate) % 360));/" "$here/plymouth/kitty-kam.script" |
+  sudo tee "$theme/kitty-kam.script" >/dev/null
+# Plymouth doubles everything on a high-density panel like this one; draw at 1:1.
+printf '[Daemon]\nTheme=kitty-kam\nDeviceScale=1\n' | sudo tee /etc/plymouth/plymouthd.conf >/dev/null
+sudo plymouth-set-default-theme -R kitty-kam
+fw=/boot/firmware
+grep -q '^disable_splash=1' "$fw/config.txt" || printf '\n[all]\ndisable_splash=1\n' | sudo tee -a "$fw/config.txt" >/dev/null
+for opt in quiet splash logo.nologo vt.global_cursor_default=0 loglevel=3; do
+  grep -qw -- "$opt" "$fw/cmdline.txt" || sudo sed -i "1 s/\$/ $opt/" "$fw/cmdline.txt"
+done
 
 if ! curl -sf -m 5 "${url%/}/api/health" >/dev/null; then
   echo

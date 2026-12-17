@@ -53,7 +53,8 @@ What the app can't do, and the places where it surprises people. Decisions are i
 - **The kiosk's log lives in RAM** to spare the SD card, so it is gone after a reboot. To investigate a crash, look before rebooting.
 - **The SD card is not read-only.** See [KIOSK.md](KIOSK.md) for why, and how to turn the overlay on.
 - **The backlight helper trusts one origin.** It takes orders only from the address in `KIOSK_URL`. Change that address with the installer (or restart the helper after editing it), or dimming silently stops working; the overlay still dims.
-- **The installer replaces the desktop session.** The file manager, taskbar and keyring don't start. Rename `~/.config/labwc/autostart` to get the desktop back.
+- **Raspberry Pi's desktop session can't be trimmed down.** Its launcher (`labwc-pi`) merges the system's autostart with yours, so a kiosk autostart there still runs the desktop and taskbar behind Chromium. The installer adds its own session (`kitty-kiosk`) for that reason; `raspi-config`'s X11/Wayland switch (Advanced Options) puts autologin back on the desktop session, so set `autologin-session=kitty-kiosk` again (or re-run the installer) after using them.
+- **The boot splash is turned by hand.** It is drawn before the screen is rotated. A different case or rotation needs `KIOSK_ROTATE` (the installer turns the splash to match); if the splash and the app disagree, see [KIOSK.md](KIOSK.md#startup-screen).
 
 ## Networking
 

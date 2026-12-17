@@ -1,7 +1,7 @@
 # The kitchen kiosk
 
-A Raspberry Pi 5 with the official 10.1" touch display that boots straight into the app, full screen, with no
-desktop, pointer or keyboard. Everything the Pi needs is in `kiosk/`, and `kiosk/install.sh` sets it up.
+A Raspberry Pi 5 with the official 10.1" touch display that boots like an appliance: a Kitty Kam startup screen
+with a pulsing paw, then the app, full screen, with no desktop, pointer or keyboard. Everything the Pi needs is in `kiosk/`, and `kiosk/install.sh` sets it up.
 
 ## Hardware
 
@@ -42,7 +42,7 @@ environment variables before the command:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `KIOSK_ROTATE` | `90` | Screen rotation: `0`, `90`, `180` or `270`. Use `270` if the picture is upside down |
+| `KIOSK_ROTATE` | `90` | Screen rotation: `0`, `90`, `180` or `270`. Use `270` if the picture is upside down. The boot splash turns with it |
 | `KIOSK_SCALE` | `1.5` | 1920x1200 at 1.5 is 1280x800, the size the app is designed for |
 | `KIOSK_OUTPUT` | `DSI-2` | Display connector (`wlr-randr` lists them) |
 | `KIOSK_MODE` | `1200x1920` | The panel's native mode |
@@ -54,11 +54,14 @@ environment variables before the command:
 | Chromium, emoji font, unattended-upgrades | packages | The app's icons are emoji; without the font they are empty boxes |
 | Updates from Debian security and the Raspberry Pi archive | `/etc/apt/apt.conf.d/51kiosk-unattended` | Chromium comes from the Raspberry Pi archive. Nothing reboots on its own |
 | System log in RAM | `/etc/systemd/journald.conf.d/10-kiosk-volatile.conf` | Fewer SD card writes. The log is lost at reboot |
-| Desktop autologin, no on-screen keyboard | `raspi-config` | No typing on the kiosk |
+| Autologin, no on-screen keyboard | `raspi-config` | No typing on the kiosk |
 | Rotation and scale | `~/.config/kanshi/config` | Landscape; touch follows the rotation |
 | Real touch, not mouse emulation | `~/.config/labwc/rc.xml` | Swipes scroll instead of dragging |
 | Invisible pointer | `~/.local/share/icons/kiosk-blank`, `~/.config/labwc/environment` | labwc has no setting to hide it |
-| The session runs only kanshi and the launcher | `~/.config/labwc/autostart` | Replaces the desktop, taskbar and keyring prompts |
+| A kiosk session that logs in automatically | `/usr/local/bin/kitty-kiosk-session`, `/usr/share/wayland-sessions/kitty-kiosk.desktop`, `/etc/lightdm/lightdm.conf` | Raspberry Pi's own session also runs the desktop (wallpaper, icons, taskbar) behind the app; this one doesn't |
+| The session starts the startup screen, kanshi and the launcher | `~/.config/labwc/autostart` | Nothing else runs |
+| Boot splash | Plymouth theme `kitty-kam` in `/usr/share/plymouth/themes/` | The pulsing paw instead of the Raspberry Pi logo |
+| No rainbow square, no boot text or cursor | `disable_splash=1` in `config.txt`; `logo.nologo vt.global_cursor_default=0 loglevel=3` in `cmdline.txt` | Looks like an appliance |
 | Launcher and its address | `~/.local/bin/kitty-kiosk`, `~/.config/kitty-kiosk.env` | See below |
 | Backlight helper | `~/.local/bin/kitty-backlight`, user service `kitty-backlight` | Real dimming, see below |
 | Chromium policy | `/etc/chromium/policies/managed/kitty-kiosk.json` | Lets the app call the helper without a permission prompt |
@@ -70,6 +73,19 @@ Chromium's flags turn off pinch zoom and swipe-back, and its disk cache lives in
 
 Once the app is loaded, it looks after itself. It reloads when a new version is deployed (it watches
 `/api/health`) and reconnects live video on its own.
+
+## Startup screen
+
+From power-on the screen goes: black, the **boot splash** (the paw pulsing above "Kitty Kam", from Plymouth),
+then the same picture, still, as the **session background** (`swaybg`) until Chromium has loaded the app. LightDM
+keeps the boot splash on screen while it hands over, and the two pictures line up, so it reads as one startup
+screen. The app's page is dark from its first frame, so there is no white flash either.
+
+The boot splash runs before the session rotates the screen, so it turns its artwork itself, by `KIOSK_ROTATE`.
+If it is ever upside down while the app is the right way up, the fix is in `turn` in
+`/usr/share/plymouth/themes/kitty-kam/kitty-kam.script` (then `sudo update-initramfs -u`), and in the installer.
+
+The artwork (`kiosk/splash/`) is rendered from the app's paw icon by `scripts/make-splash.sh`.
 
 ## Backlight
 
@@ -92,9 +108,11 @@ Swap on Raspberry Pi OS is already in RAM (zram), and the root filesystem is alr
 ## Day to day
 
 - **Getting out of the kiosk:** SSH in, or plug in a USB keyboard and press Alt+F4. The launcher brings
-  Chromium back a few seconds later. To stop it for good, rename `~/.config/labwc/autostart` and reboot.
+  Chromium back a few seconds later.
+- **The normal desktop instead:** set `autologin-session=rpd-labwc` in `/etc/lightdm/lightdm.conf` and reboot;
+  `kitty-kiosk` puts it back.
 - **Changing the address:** edit `~/.config/kitty-kiosk.env`, then `pkill -x chromium`.
-- **Power button:** one press of the Pi's button shuts it down cleanly (the desktop's power menu doesn't run).
+- **Power button:** one press of the Pi's button shuts it down cleanly (there is no desktop to catch it).
 - **Screenshot over SSH:**
   `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 grim /tmp/shot.png` (`sudo apt install grim`).
 - **Health:** `vcgencmd get_throttled` (want `0x0`), `journalctl -b`, and for the backlight helper

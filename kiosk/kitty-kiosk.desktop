@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Kitty Kam kiosk
+Comment=Only the Kitty Kam app, full screen (no desktop)
+Exec=/usr/local/bin/kitty-kiosk-session

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Kitty Kam
+Description=Kitty Kam kiosk startup screen: a pulsing paw
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kitty-kam
+ScriptFile=/usr/share/plymouth/themes/kitty-kam/kitty-kam.script

@@ -1,0 +1,34 @@
+# Kitty Kam boot splash: the paw pulses above the wordmark on the app's background.
+#
+# The panel is portrait-native and the boot splash runs before the session rotates the
+# screen, so the artwork is turned here. install.sh fills in TURN (degrees) from
+# KIOSK_ROTATE: Plymouth turns the opposite way to the session, so it is 360 - KIOSK_ROTATE. paw.png and title.png share one square canvas, so turning and centring
+# them keeps them lined up with the session background (splash.png).
+
+turn = TURN;
+
+Window.SetBackgroundTopColor(0.043, 0.051, 0.071);     # #0b0d12, the app's background
+Window.SetBackgroundBottomColor(0.043, 0.051, 0.071);
+
+# Size the square canvas so it covers the same part of the screen as in splash.png
+# (1000 px of the panel's 1200 px short side), whatever scale Plymouth draws at.
+size = Math.Int(Math.Min(Window.GetWidth(), Window.GetHeight()) * 1000 / 1200);
+angle = turn * Math.Pi / 180;
+paw_image = Image("paw.png").Scale(size, size).Rotate(angle);
+title_image = Image("title.png").Scale(size, size).Rotate(angle);
+
+x = Window.GetX() + (Window.GetWidth() - paw_image.GetWidth()) / 2;
+y = Window.GetY() + (Window.GetHeight() - paw_image.GetHeight()) / 2;
+
+title = Sprite(title_image);
+title.SetPosition(x, y, 1);
+paw = Sprite(paw_image);
+paw.SetPosition(x, y, 2);
+
+# A slow breath: opacity between 0.45 and 1, about every 2.4 seconds (refresh runs at 50 Hz).
+frame = 0;
+fun refresh_callback() {
+  frame++;
+  paw.SetOpacity(0.725 + 0.275 * Math.Cos(frame * 2 * Math.Pi / 120));
+}
+Plymouth.SetRefreshFunction(refresh_callback);

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Kitty Kam kiosk session, chosen by LightDM's autologin (kitty-kiosk.desktop).
+#
+# Raspberry Pi's own session (labwc-pi) starts labwc with --merge-config, which runs the
+# desktop's autostart (wallpaper, icons, taskbar) as well as ours. This starts labwc
+# without it, so only ~/.config/labwc is read: the screen setup and the kiosk, nothing else.
+# The Pi-specific renderer settings are the same as in labwc-pi.
+if raspi-config nonint is_pi 2>/dev/null; then
+  export WLR_DRM_FORCE_LIBLIFTOFF=1
+  if ! raspi-config nonint gpu_has_mmu 2>/dev/null; then
+    export WLR_RENDERER=pixman
+  fi
+fi
+exec /usr/bin/labwc "$@"
