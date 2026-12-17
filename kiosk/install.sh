@@ -11,6 +11,7 @@
 #   KIOSK_MODE    its native mode (default 1200x1920, the 10.1" panel)
 #   KIOSK_ROTATE  0, 90, 180 or 270 (default 90: landscape in a SmartiPi case)
 #   KIOSK_SCALE   default 1.5, so the app sees 1280x800, the size it is designed for
+#   KIOSK_LANG    language for times and dates (default en_US: 12-hour clock; en_GB is 24-hour)
 set -euo pipefail
 
 url="${1:-}"
@@ -27,6 +28,7 @@ output="${KIOSK_OUTPUT:-DSI-2}"
 mode="${KIOSK_MODE:-1200x1920}"
 rotate="${KIOSK_ROTATE:-90}"
 scale="${KIOSK_SCALE:-1.5}"
+lang="${KIOSK_LANG:-en_US}"
 here="$(cd "$(dirname "$0")" && pwd)"
 config="$HOME/.config"
 
@@ -92,6 +94,8 @@ install -D -m 755 "$here/kitty-kiosk" "$HOME/.local/bin/kitty-kiosk"
 cat >"$config/kitty-kiosk.env" <<EOF
 # Address the kiosk opens: the server's direct LAN address, so no login.
 KIOSK_URL=$url
+# Language the app formats times and dates in (en_US: 12-hour clock).
+KIOSK_LANG=$lang
 EOF
 
 step "Backlight helper (the app dims the real backlight through it)"

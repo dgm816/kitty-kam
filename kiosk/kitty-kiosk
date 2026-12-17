@@ -9,6 +9,10 @@ health="${KIOSK_URL%/}/api/health"
 # ?backlight=1 makes the app drive the real backlight through kitty-backlight.
 page="${KIOSK_URL%/}/?backlight=1"
 prefs="$HOME/.config/chromium/Default/Preferences"
+# KIOSK_LANG (e.g. en_US) is the language the app formats times and dates in. Raspberry
+# Pi OS defaults to en_GB, a 24-hour clock. Chromium on Linux takes it from LANGUAGE
+# (its --lang flag doesn't affect this), and the system locale needn't be generated.
+if [ -n "${KIOSK_LANG:-}" ]; then export LANGUAGE="$KIOSK_LANG"; fi
 
 while true; do
   # Wait for the server, so a boot while it is down doesn't land on an error page.

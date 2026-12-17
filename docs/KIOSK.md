@@ -44,6 +44,7 @@ environment variables before the command:
 |---|---|---|
 | `KIOSK_ROTATE` | `90` | Screen rotation: `0`, `90`, `180` or `270`. Use `270` if the picture is upside down. The boot splash turns with it |
 | `KIOSK_SCALE` | `1.5` | 1920x1200 at 1.5 is 1280x800, the size the app is designed for |
+| `KIOSK_LANG` | `en_US` | Language for times and dates: `en_US` is a 12-hour clock, `en_GB` a 24-hour one |
 | `KIOSK_OUTPUT` | `DSI-2` | Display connector (`wlr-randr` lists them) |
 | `KIOSK_MODE` | `1200x1920` | The panel's native mode |
 
@@ -119,7 +120,9 @@ Swap on Raspberry Pi OS is already in RAM (zram), and the root filesystem is alr
   Chromium back a few seconds later.
 - **The normal desktop instead:** set `autologin-session=rpd-labwc` in `/etc/lightdm/lightdm.conf` and reboot;
   `kitty-kiosk` puts it back.
-- **Changing the address:** edit `~/.config/kitty-kiosk.env`, then `pkill -x chromium`.
+- **Changing the address or the clock:** edit `KIOSK_URL` or `KIOSK_LANG` in `~/.config/kitty-kiosk.env`, then
+  restart the launcher (or reboot). Restart the backlight helper too after changing the address:
+  `systemctl --user restart kitty-backlight`.
 - **Power button:** one press of the Pi's button shuts it down cleanly (there is no desktop to catch it).
 - **Screenshot over SSH:**
   `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 grim /tmp/shot.png` (`sudo apt install grim`).

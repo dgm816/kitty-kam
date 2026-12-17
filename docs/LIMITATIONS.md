@@ -49,6 +49,7 @@ What the app can't do, and the places where it surprises people. Decisions are i
 ## The kiosk
 
 - **Power: 5 V at 5 A, or it misbehaves.** USB-C chargers, even large Apple ones, give a Pi 5 only 5 V at 3 A, and it then reports undervoltage at boot, slows itself down and risks corrupting the SD card. Use the official 27 W supply. `vcgencmd get_throttled` should be `0x0`.
+- **The clock follows the browser's language.** Times and dates are formatted the way the device's language does them. Raspberry Pi OS defaults to British English, a 24-hour clock with the day before the month; the installer sets the kiosk to `en_US` (`KIOSK_LANG`). Chromium on Linux takes this from the `LANGUAGE` variable; its `--lang` flag doesn't change it.
 - **Emoji are the app's icons.** A Pi without `fonts-noto-color-emoji` shows empty boxes in the menu. The installer adds the font.
 - **The kiosk's log lives in RAM** to spare the SD card, so it is gone after a reboot. To investigate a crash, look before rebooting.
 - **The SD card is not read-only.** See [KIOSK.md](KIOSK.md) for why, and how to turn the overlay on.
