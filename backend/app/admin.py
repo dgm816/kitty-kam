@@ -5,6 +5,7 @@ only lets it be reached directly from the LAN (never through the reverse proxy),
 from the home network and nowhere else. `/admin/stats.json` is for a monitor like Uptime Kuma.
 """
 
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Literal
@@ -48,7 +49,9 @@ def _check_not_forged(request: Request) -> None:
         raise HTTPException(403, "cross-site request refused")
 
 
-def router(auth: Auth, settings: Settings) -> APIRouter:
+def router(
+    auth: Auth, settings: Settings, camera_health: Callable[[], dict] | None = None
+) -> APIRouter:
     admin = APIRouter(prefix="/admin")
     post_guard = [Depends(_check_not_forged)]
 
@@ -71,8 +74,9 @@ def router(auth: Auth, settings: Settings) -> APIRouter:
 
     @admin.get("/stats.json")
     def monitoring() -> dict:
-        """Numbers for an uptime monitor, e.g. alert if new_logins_1h is ever above 0."""
-        return stats()
+        """Numbers for an uptime monitor: alert if new_logins_1h is ever above 0, or if
+        cameras_ok is not true (a camera's video stopped; see camwatch.py)."""
+        return {**stats(), **(camera_health() if camera_health else {})}
 
     @admin.get("/api/state")
     def state(request: Request) -> dict:

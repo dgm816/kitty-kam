@@ -14,6 +14,7 @@ from . import mock
 from .auth import Auth, AuthMiddleware
 from .auth import router as auth_router
 from .cameras import check_cameras, warn_about_problems
+from .camwatch import CameraWatch
 from .config import Settings
 from .frigate import FrigateClient
 from .journal import MANUAL_KINDS
@@ -90,6 +91,7 @@ def create_app(
         frigate = FrigateClient(settings)
     photos = PhotoService(frigate) if frigate else None
     mqtt_listener: MqttListener | None = None
+    camera_watch = CameraWatch(settings)
 
     async def keep_journal_current() -> None:
         # Time passing changes the journal even with no new events: a cat last seen outside
@@ -102,6 +104,14 @@ def create_app(
                 auth.housekeeping()
             except Exception:
                 log.exception("journal sync or push check failed")
+
+    async def watch_cameras() -> None:
+        while True:
+            try:
+                await camera_watch.sample(frigate)
+            except Exception:
+                log.exception("camera check failed")
+            await asyncio.sleep(60)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -121,8 +131,11 @@ def create_app(
                 log.exception("backfill from Frigate failed")
             warn_about_problems(await check_cameras(settings, frigate))
         keeper = asyncio.create_task(keep_journal_current())
+        watcher = asyncio.create_task(watch_cameras()) if frigate else None
         yield
         keeper.cancel()
+        if watcher:
+            watcher.cancel()
         if push_pool:
             push_pool.shutdown(wait=False)
         if mqtt_listener:
@@ -139,7 +152,7 @@ def create_app(
     app.state.auth = auth
     app.add_middleware(AuthMiddleware, auth=auth)
     app.include_router(auth_router(auth))
-    app.include_router(admin_module.router(auth, settings))
+    app.include_router(admin_module.router(auth, settings, camera_watch.report))
     app.include_router(live_router)
 
     @app.get("/api/health")
@@ -159,6 +172,7 @@ def create_app(
             "cameras": await check_cameras(settings, frigate),
             "gap_minutes": settings.gap_minutes,
             "lost_while_inside": tracker.lost_while_inside(datetime.now(UTC)),
+            **camera_watch.report(),
         }
 
     @app.get("/api/settings")

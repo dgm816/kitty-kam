@@ -83,6 +83,25 @@ DNS name rather than an IP or a plain name like `tower`, add it to `KITTY_ADMIN_
 `last_login_at`. For example, alert when `new_logins_1h` is above 0 (a new device signed in), or
 `failed_logins_24h` climbs.
 
+It also reports camera health, checked once a minute: `cameras_ok` (alert when it isn't `true`) and
+`camera_health` with a `state` per camera and per go2rtc stream. The check reads go2rtc's stream list and
+Frigate's stats with the app's Frigate login and watches each stream's video packet count, because
+Frigate's own stats only show the detect stream and can look healthy while a camera's main stream has no
+video at all. States:
+
+| State | Meaning |
+|---|---|
+| `ok` | video packets are still arriving on every stream the camera uses |
+| `starting` | first look after the app started; becomes `ok` a minute later |
+| `no_video` | Frigate (or a viewer) is reading a stream but no new video for 2 minutes. Restart Frigate |
+| `detect_down` | Frigate's detect frame rate is 0 |
+| `idle` | (a stream) a `KITTY_STREAM_*` stream nobody is watching, so go2rtc isn't connected; normal |
+| `disabled` | the camera is turned off in Frigate; not an alert |
+| `unknown` | Frigate didn't answer, or the camera name isn't in Frigate's config |
+
+The same fields are in `/api/status`. A change of state is also logged (`inside camera kitty-cam3:
+no_video ...`, then `... recovered`).
+
 **iPhone:** the home screen app keeps its cookies separate from Safari's, and a QR code opens in Safari. So on
 an iPhone, install the app first (Share, Add to Home Screen) and sign in there with the password. A QR code or
 guest link is best for a browser tab (a friend looking for a few hours). This is untested on a real iPhone.
