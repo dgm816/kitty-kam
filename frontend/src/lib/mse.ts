@@ -83,6 +83,9 @@ export function startLive(
     if (stopped) return;
     onStatus('connecting');
     if (stats && retry > 0) stats.reconnects++;
+    // Each attempt gets the full STALL_MS to show its first frame. Without this, a retry
+    // after a long back-off started out already "stalled" and was killed within 2 s.
+    lastProgress = Date.now();
 
     const media = new MSE!();
     const queue: ArrayBuffer[] = [];
